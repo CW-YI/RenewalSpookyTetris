@@ -99,15 +99,30 @@ public class Player1_TetrisBlock : TetrisBlock
         if (Object.HasStateAuthority) InstantiateGhostPiece();
     }
 
+    private float debugLogTimer = 0f;
+
     void Update()
     {
+        // [디버그용] 왜 조각이 안 움직이는지 원인 파악을 위해 상태를 잠깐 찍어봅니다.
+        // 원인 확인되면 이 블록은 지워도 됩니다.
+        debugLogTimer += Time.deltaTime;
+        if (debugLogTimer > 1f)
+        {
+            debugLogTimer = 0f;
+            Debug.Log($"[Player1_TetrisBlock] Update 상태체크: enabled={enabled}, Object={(Object == null ? "null" : "있음")}, HasStateAuthority={(Object != null && Object.HasStateAuthority)}, IsGameOver={IsGameOver()}");
+        }
+
         // PUN2의 "PhotonNetwork.IsMasterClient" 체크를 Fusion의 오브젝트별 권한 체크로 대체했습니다.
         // 이 조각의 State Authority를 가진 클라이언트(=이 조각을 스폰한 클라이언트)만 입력을 처리합니다.
-        if (Object.HasStateAuthority)
+        if (Object != null && Object.HasStateAuthority)
         {
             if (!IsGameOver())
             {
                 MoveTetrominoes_Player1();
+                // Start()가 Fusion의 HasStateAuthority 확정 전에 먼저 실행돼서 고스트 피스가
+                // 아직 안 만들어졌을 수 있습니다 (Fusion에서는 Start() 대신 Spawned()를 쓰는게 정석인데,
+                // 기존 코드 구조를 유지하기 위해 여기서 늦게라도 만들어주는 방식으로 방어합니다).
+                if (ghostPiece == null) InstantiateGhostPiece();
                 UpdateGhostPiecePosition();
             }
             else
@@ -567,7 +582,9 @@ public class Player1_TetrisBlock : TetrisBlock
 
     void UpdateGhostPiecePosition()
     {
-        if (ghostPiece != null) ghostPiece.transform.SetPositionAndRotation(transform.position, transform.rotation);
+        if (ghostPiece == null) return;
+
+        ghostPiece.transform.SetPositionAndRotation(transform.position, transform.rotation);
 
         while (ValidMove(ghostPiece))
         {

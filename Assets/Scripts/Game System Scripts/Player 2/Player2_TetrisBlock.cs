@@ -95,11 +95,14 @@ public class Player2_TetrisBlock : TetrisBlock
 
     void Update()
     {
-        if (Object.HasStateAuthority)
+        if (Object != null && Object.HasStateAuthority)
         {
             if (!IsGameOver())
             {
                 MoveTetrominoes_Player2();
+                // Start()가 Fusion의 HasStateAuthority 확정 전에 먼저 실행돼서 고스트 피스가
+                // 아직 안 만들어졌을 수 있습니다. 여기서 늦게라도 만들어주는 방식으로 방어합니다.
+                if (ghostPiece == null) InstantiateGhostPiece();
                 UpdateGhostPiecePosition();
             }
             else
@@ -564,7 +567,9 @@ public class Player2_TetrisBlock : TetrisBlock
 
     void UpdateGhostPiecePosition()
     {
-        if (ghostPiece != null) ghostPiece.transform.SetPositionAndRotation(transform.position, transform.rotation);
+        if (ghostPiece == null) return;
+
+        ghostPiece.transform.SetPositionAndRotation(transform.position, transform.rotation);
 
         while (ValidMove(ghostPiece))
         {
