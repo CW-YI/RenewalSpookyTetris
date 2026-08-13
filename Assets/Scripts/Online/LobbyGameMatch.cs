@@ -1,13 +1,12 @@
 using EasyTransition;
-using Photon.Pun;
-using Photon.Realtime;
+using Fusion;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public class LobbyGameMatch : MonoBehaviourPunCallbacks
+public class LobbyGameMatch : MonoBehaviour
 {
     #region button
     [SerializeField] private GameObject PauseScreen;
@@ -30,19 +29,52 @@ public class LobbyGameMatch : MonoBehaviourPunCallbacks
     private string roomNumberCode;
     #endregion
 
-    private List<RoomInfo> cachedRoomList = new List<RoomInfo>();
     [SerializeField] TMP_InputField roomNameInput;
     private string roomNameCreate = null;
-    private bool isRoomCreating = false;
     private int choice = 0;
 
     private bool isP2Ready = false;
 
     public TransitionSettings transition;
-    // Start is called before the first frame update
-    void Start()
+
+    // ===== PUN2 코드에 있었지만 실제로 어디서도 호출되지 않던 죽은 코드
+    // (cachedRoomList / CheckIfRoomExists / FindAvailableJoinRoom / PrintRoom / OnRoomListUpdate)는
+    // 정리하면서 제거했습니다. 필요해지면 다시 알려주세요. =====
+
+    private void OnEnable()
     {
-        //roomNameCreate = roomNameInput.GetComponent<TMP_InputField>().text;
+        if (OnlineManager.Instance == null) return;
+        OnlineManager.Instance.OnConnectedToSession += HandleConnectedToSession;
+        OnlineManager.Instance.OnConnectionFailed += HandleConnectionFailed;
+        OnlineManager.Instance.OnPlayerJoinedSession += HandlePlayerJoined;
+        OnlineManager.Instance.OnPlayerLeftSession += HandlePlayerLeft;
+        SubscribeSession();
+    }
+
+    private void OnDisable()
+    {
+        if (OnlineManager.Instance == null) return;
+        OnlineManager.Instance.OnConnectedToSession -= HandleConnectedToSession;
+        OnlineManager.Instance.OnConnectionFailed -= HandleConnectionFailed;
+        OnlineManager.Instance.OnPlayerJoinedSession -= HandlePlayerJoined;
+        OnlineManager.Instance.OnPlayerLeftSession -= HandlePlayerLeft;
+        UnsubscribeSession();
+    }
+
+    private void SubscribeSession()
+    {
+        var session = OnlineManager.Instance.Session;
+        if (session == null) return;
+        session.OnReadyToggled += HandleReadyToggled;
+        session.OnMoveSceneRequested += HandleMoveSceneRequested;
+    }
+
+    private void UnsubscribeSession()
+    {
+        var session = OnlineManager.Instance.Session;
+        if (session == null) return;
+        session.OnReadyToggled -= HandleReadyToggled;
+        session.OnMoveSceneRequested -= HandleMoveSceneRequested;
     }
 
     public void RandomMatchButton()
@@ -50,7 +82,7 @@ public class LobbyGameMatch : MonoBehaviourPunCallbacks
         choice = 3;
         PauseScreen.SetActive(true);
         MatchUI.SetActive(true);
-        PhotonNetwork.ConnectUsingSettings();
+        OnlineManager.Instance.StartSharedSession(null);
     }
 
     public void CreateRoomButton()
@@ -63,8 +95,7 @@ public class LobbyGameMatch : MonoBehaviourPunCallbacks
         roomNumberCode = roomNumber.ToString("D5");
         RoomCodeText.text = roomNumberCode;
 
-        PhotonNetwork.ConnectUsingSettings();
-
+        OnlineManager.Instance.StartSharedSession(roomNumberCode);
     }
 
     public void EnterRoomButton()
@@ -72,24 +103,20 @@ public class LobbyGameMatch : MonoBehaviourPunCallbacks
         PauseScreen.SetActive(true);
         EnterUI.SetActive(true);
         choice = 2;
-        PhotonNetwork.ConnectUsingSettings();
+        // PUN2 버전은 여기서 미리 마스터 서버에 연결해뒀지만, Fusion은 세션을 특정하지 않고
+        // "일단 연결만" 하는 개념이 없어서, 방 코드를 실제로 입력했을 때(CheckRoomCode)
+        // 연결을 시도하도록 바꿨습니다.
     }
 
     public void CheckRoomCode()
     {
         roomNameCreate = roomNameInput.text;
-
-        PhotonNetwork.JoinRoom(roomNameCreate);
-        //if (CheckIfRoomExists(roomNameCreate))
-        //{
-        //    //Debug.Log("���� ������");
-            
-        //}
+        OnlineManager.Instance.StartSharedSession(roomNameCreate, mustExist: true);
     }
 
-    public override void OnJoinRoomFailed(short returnCode, string message)
+    private void HandleConnectionFailed(string reason)
     {
-       if (choice == 2)
+        if (choice == 2)
         {
             roomNameInput.text = "";
             WrongCodeText.SetActive(true);
@@ -99,23 +126,22 @@ public class LobbyGameMatch : MonoBehaviourPunCallbacks
 
     public void ReadyRoomGameP2()
     {
-        photonView.RPC("SetToReady", RpcTarget.All);
+        OnlineManager.Instance.Session.RPC_ToggleReady();
     }
 
-    [PunRPC]
-    void SetToReady()
+    private void HandleReadyToggled()
     {
         if (!isP2Ready)
         {
-            if (PhotonNetwork.IsMasterClient) Player1_P2_ready.text = "Ready";
-            else if (!PhotonNetwork.IsMasterClient) Player2_P2_ready.text = "Ready";
+            if (OnlineManager.Instance.IsMasterClient) Player1_P2_ready.text = "Ready";
+            else Player2_P2_ready.text = "Ready";
             isP2Ready = true;
             ReadyButtonText.text = "Unready";
         }
         else
         {
-            if (PhotonNetwork.IsMasterClient) Player1_P2_ready.text = "Not Ready";
-            else if (!PhotonNetwork.IsMasterClient) Player2_P2_ready.text = "Not Ready";
+            if (OnlineManager.Instance.IsMasterClient) Player1_P2_ready.text = "Not Ready";
+            else Player2_P2_ready.text = "Not Ready";
             isP2Ready = false;
             ReadyButtonText.text = "Ready";
         }
@@ -133,25 +159,22 @@ public class LobbyGameMatch : MonoBehaviourPunCallbacks
     {
         WrongCodeText.SetActive(false);
     }
+
     public void OptionButton()
     {
         PauseScreen.SetActive(true);
         OptionUI.SetActive(true);
     }
+
     public void QuitButton()
     {
-        PhotonNetwork.Disconnect();
+        OnlineManager.Instance.Disconnect();
         Application.Quit();
     }
-    public override void OnConnected()
-    {
-        //Debug.Log("���� ���� ����");
-    }
-
 
     public void CancelButton()
     {
-        if (PhotonNetwork.IsConnected) PhotonNetwork.Disconnect();
+        if (OnlineManager.Instance.IsConnected) OnlineManager.Instance.Disconnect();
         choice = 0;
         PauseScreen.SetActive(false);
         MatchUI.SetActive(false);
@@ -163,87 +186,12 @@ public class LobbyGameMatch : MonoBehaviourPunCallbacks
         MatchText.SetActive(false);
         OptionUI.SetActive(false);
     }
-    public override void OnDisconnected(DisconnectCause cause)
+
+    private void HandleConnectedToSession()
     {
-        Debug.Log(cause);
+        SubscribeSession();
 
-    }
-    public override void OnRoomListUpdate(List<RoomInfo> roomList)
-    {
-        Debug.Log("room update " + roomList.Count);
-        PrintRoom();
-        cachedRoomList = roomList;
-    }
-
-    public bool CheckIfRoomExists(string roonID)
-    {
-        if (cachedRoomList == null) { return false; }
-        foreach (var room in cachedRoomList)
-        {
-            if (room.Name == roonID) return true;
-        }
-        return false;
-    }
-
-    //string choiceRoomID()
-    //{
-    //    string roomID;
-    //    do
-    //    {
-    //        roomID = System.Guid.NewGuid().ToString();
-    //    } while (CheckIfRoomExists(roomID));
-
-    //    return roomID;
-    //}
-
-    public string FindAvailableJoinRoom()
-    {
-        if (cachedRoomList == null) return null;
-        foreach (var room in cachedRoomList)
-        {
-            if (room.PlayerCount < room.MaxPlayers && room.IsOpen && room.IsVisible)
-            {
-                return room.Name;
-            }
-        }
-        return null;
-    }
-
-    void PrintRoom()
-    {
-        foreach (var room in cachedRoomList)
-        {
-            Debug.Log("roomName : " + room.Name);
-        }
-    }
-    public override void OnConnectedToMaster()
-    {
-        PhotonNetwork.JoinLobby();
-    }
-
-    public override void OnJoinedLobby()
-    {
-        if (choice == 1)
-        {
-            RoomOptions roomOptions = new RoomOptions { MaxPlayers = 2, IsVisible = false, IsOpen = true };
-            PhotonNetwork.CreateRoom(roomNumberCode, roomOptions);
-        }
-        else if (choice == 2)
-        {
-
-        }
-        else if (choice == 3)
-        {
-            RoomOptions roomOptions = new RoomOptions { MaxPlayers = 2, IsVisible = true, IsOpen = true };
-            PhotonNetwork.JoinRandomOrCreateRoom(roomOptions: roomOptions);
-        }
-    }
-
-    public override void OnJoinedRoom()
-    {
-        //Debug.Log("�濡 �����Ͽ����ϴ� : " + PhotonNetwork.CurrentRoom.Name);
-
-        if (choice == 3 && !PhotonNetwork.IsMasterClient)
+        if (choice == 3 && !OnlineManager.Instance.IsMasterClient)
         {
             WaitingText.SetActive(false);
             MatchText.SetActive(true);
@@ -257,45 +205,44 @@ public class LobbyGameMatch : MonoBehaviourPunCallbacks
         }
     }
 
-
-    public override void OnPlayerEnteredRoom(Player newPlayer)
+    private void HandlePlayerJoined(PlayerRef newPlayer)
     {
-        if (PhotonNetwork.IsMasterClient && choice == 1)
+        SubscribeSession();
+
+        if (OnlineManager.Instance.IsMasterClient && choice == 1)
         {
             Player2UIForP1.SetActive(true);
         }
-        else if (PhotonNetwork.IsMasterClient && choice == 3)
+        else if (OnlineManager.Instance.IsMasterClient && choice == 3)
         {
             WaitingText.SetActive(false);
             MatchText.SetActive(true);
             Invoke(nameof(MoveToScene_CharacterSelct), 1.5f);
         }
     }
-    public override void OnPlayerLeftRoom(Player otherPlayer)
+
+    private void HandlePlayerLeft(PlayerRef otherPlayer)
     {
-        //base.OnPlayerLeftRoom(otherPlayer);
-        if (PhotonNetwork.IsMasterClient && choice == 1)
+        if (OnlineManager.Instance.IsMasterClient && choice == 1)
         {
             Player2UIForP1.SetActive(false);
         }
     }
+
     private void MoveToScene_CharacterSelct()
     {
-        if (PhotonNetwork.IsMasterClient)
+        if (OnlineManager.Instance.IsMasterClient)
         {
-            PhotonNetwork.CurrentRoom.IsOpen = false;
-            PhotonNetwork.CurrentRoom.IsVisible = false;
+            OnlineManager.Instance.CloseSession();
         }
-        photonView.RPC("RPC_MoveScene", RpcTarget.All);
+        OnlineManager.Instance.Session.RPC_MoveScene();
     }
 
-    [PunRPC]
-    private void RPC_MoveScene()
+    private void HandleMoveSceneRequested()
     {
-        if (PhotonNetwork.CurrentRoom.PlayerCount == 2)
+        if (OnlineManager.Instance.ActivePlayerCount == 2)
         {
             TransitionManager.Instance().Transition("CharacterSelect", transition, 0);
-            //SceneManager.LoadScene("CharacterSelect");
         }
         else
         {

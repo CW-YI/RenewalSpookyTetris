@@ -1,14 +1,11 @@
-using Photon.Pun;
-using Photon.Realtime;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.UI;
 
-public class StartGameMatch : MonoBehaviourPunCallbacks
+public class StartGameMatch : MonoBehaviour
 {
     private string[] characterNames = { "Witch", "Puppeteer", "Mummy", "Ghost", "Goblin", "Dracula", "Zombie", "Random" };
     private int[] characterGauges = { 2, 4, 4, 6, 6, 8, 2, 4 };
@@ -45,7 +42,7 @@ public class StartGameMatch : MonoBehaviourPunCallbacks
 
     [SerializeField] private GameObject LoadingScreen;
     private static List<int> scenenLoadedPlayer = new List<int>();
-    #region Ÿ ��ũ��Ʈ ����
+    #region 타 스크립트 참조
     GameCharacter gameCharacter;
     public PvPLineController lineController;
     #endregion
@@ -64,15 +61,46 @@ public class StartGameMatch : MonoBehaviourPunCallbacks
     public GameObject GamePlayer2;
     public GameObject VsStart;
 
+    private void OnEnable()
+    {
+        if (OnlineManager.Instance == null) return;
+        OnlineManager.Instance.OnConnectedToSession += SubscribeSession;
+        SubscribeSession();
+    }
+
+    private void OnDisable()
+    {
+        if (OnlineManager.Instance == null) return;
+        OnlineManager.Instance.OnConnectedToSession -= SubscribeSession;
+        UnsubscribeSession();
+    }
+
+    private void SubscribeSession()
+    {
+        var session = OnlineManager.Instance.Session;
+        if (session == null) return;
+        session.OnPlayer1CharacterSet += FindCharacterIndex_Player1;
+        session.OnPlayer2CharacterSet += FindCharacterIndex_Player2;
+        session.OnCreateGridRequested += CreateGrid;
+    }
+
+    private void UnsubscribeSession()
+    {
+        var session = OnlineManager.Instance.Session;
+        if (session == null) return;
+        session.OnPlayer1CharacterSet -= FindCharacterIndex_Player1;
+        session.OnPlayer2CharacterSet -= FindCharacterIndex_Player2;
+        session.OnCreateGridRequested -= CreateGrid;
+    }
+
     private void Start()
     {
-        if (PhotonNetwork.IsConnected && PhotonNetwork.InRoom)
+        if (OnlineManager.Instance != null && OnlineManager.Instance.IsConnected)
         {
             CheckStartGame();
         }
     }
 
-    [PunRPC]
     void FindCharacterIndex_Player1(string player1NickName)
     {
         player1Name = player1NickName;
@@ -88,10 +116,8 @@ public class StartGameMatch : MonoBehaviourPunCallbacks
 
         GameOverPlayer1Name.sprite = characterTextImages[player1characterIndex];
         GameOverPlayer1Image.sprite = characterImages[player1characterIndex];
-
-        //Debug.Log("^^^^^^^^^^^" + player1NickName + PhotonNetwork.IsMasterClient + player1characterIndex);
     }
-    [PunRPC]
+
     void FindCharacterIndex_Player2(string player2NickName)
     {
         player2Name = player2NickName;
@@ -111,23 +137,27 @@ public class StartGameMatch : MonoBehaviourPunCallbacks
 
     void CheckStartGame()
     {
-        if (PhotonNetwork.IsMasterClient) photonView.RPC("FindCharacterIndex_Player1", RpcTarget.All, PhotonNetwork.LocalPlayer.NickName);
-        if (!PhotonNetwork.IsMasterClient) photonView.RPC("FindCharacterIndex_Player2", RpcTarget.All, PhotonNetwork.LocalPlayer.NickName);
+        // PUN2 버전은 PhotonNetwork.LocalPlayer.NickName에 캐릭터 이름을 넣어뒀다가 그대로
+        // 방송하는 방식이었습니다. Fusion에는 그런 자동 동기화 닉네임이 없어서,
+        // OnlineManager.LocalSelectedCharacterName에 로컬에서 고른 캐릭터 이름을 담아두는
+        // 방식으로 바꿨습니다. SelectCharacter.cs를 다음 단계에서 옮길 때 이 값을 실제로
+        // 채워주는 부분을 연결하겠습니다.
+        string localCharacterName = OnlineManager.LocalSelectedCharacterName;
 
-        //PhotonNetwork.Instantiate("PvpScriptHolder", new Vector3(0f, 0f, 0f), Quaternion.identity);
+        if (OnlineManager.Instance.IsMasterClient) OnlineManager.Instance.Session.RPC_SetPlayer1Character(localCharacterName);
+        else OnlineManager.Instance.Session.RPC_SetPlayer2Character(localCharacterName);
+
         VsStart.SetActive(true);
         Invoke(nameof(WaitForStart), 2f);
     }
 
     void WaitForStart()
     {
-        if (!PhotonNetwork.IsMasterClient) photonView.RPC("CreateGrid", RpcTarget.All);
+        if (!OnlineManager.Instance.IsMasterClient) OnlineManager.Instance.Session.RPC_CreateGrid();
     }
 
-    [PunRPC]
     void CreateGrid()
     {
-        //LoadingScreen.SetActive(false);
         StartCoroutine(CountDownToStartGame());
     }
 
@@ -152,29 +182,20 @@ public class StartGameMatch : MonoBehaviourPunCallbacks
         CountDown.SetActive(false);
         gameStarted = true;
 
-        VsPlayer1object.SetActive(false); VsPlayer2object.SetActive(false); 
-        if (PhotonNetwork.IsMasterClient) player1startGame.StartGame();
-        if (!PhotonNetwork.IsMasterClient) player2startGame.StartGame();
-        
+        VsPlayer1object.SetActive(false); VsPlayer2object.SetActive(false);
+        if (OnlineManager.Instance.IsMasterClient) player1startGame.StartGame();
+        if (!OnlineManager.Instance.IsMasterClient) player2startGame.StartGame();
     }
 
     private void Update()
     {
         if (gameStarted)
         {
-            // Calculate time elapsed since the start time
-            timeElapsed = (float)(PhotonNetwork.Time - startTime);
-            //Debug.Log(player1CharacterImage.sprite.name + characterTextImages[player1characterIndex].name);
-            //player1CharacterImage.sprite = characterfaceImages[player1characterIndex];
-            //player1CharacterName.sprite = characterTextImages[player1characterIndex];
-            //GameOverPlayer1Name.sprite = characterTextImages[player1characterIndex];
-            //GameOverPlayer1Image.sprite = characterImages[player1characterIndex];
+            // PUN2 버전은 서버와 동기화된 PhotonNetwork.Time을 썼습니다. Fusion으로 동일하게
+            // 동기화된 시간을 쓰려면 Runner.SimulationTime 등을 검토해야 하는데, 정확한 API를
+            // 다시 확인해야 해서 일단 로컬 Time.time으로 대체해뒀습니다. (원본 코드에도
+            // startTime이 실제로는 어디서도 대입되지 않아 사실상 항상 0이었습니다.)
+            timeElapsed = Time.time - startTime;
         }
-
-        //if (player1CharacterImage.sprite.name != characterfaceImages[player1characterIndex].name)
-        //{
-        //    Debug.Log("�� �ٸ�? " + characterfaceImages[player1characterIndex].name);
-        //    player1CharacterImage.sprite = characterfaceImages[player1characterIndex];
-        //}
     }
 }
