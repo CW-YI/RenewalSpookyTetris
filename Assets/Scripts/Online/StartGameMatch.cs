@@ -61,23 +61,57 @@ public class StartGameMatch : MonoBehaviour
     public GameObject GamePlayer2;
     public GameObject VsStart;
 
+    // Start()에서 한 번만 OnlineManager.Instance.IsConnected를 확인하면, OnlineManager의
+    // StartLocalTestSession()/StartSharedSession()이 비동기라서 연결이 끝나기 전에 이 체크가
+    // 먼저 실행되어버리는 경우가 있었습니다(특히 로비 씬을 거치지 않고 OnlineTetris 씬을
+    // 바로 열어서 Play 했을 때). 그래서 "이미 연결되어 있으면 즉시" + "연결이 나중에
+    // 끝나면 이벤트로" 두 경로를 모두 처리하도록 바꿨고, hasStartedFlow로 중복 실행을 막습니다.
+    private bool hasStartedFlow = false;
+
     private void OnEnable()
     {
-        if (OnlineManager.Instance == null) return;
-        OnlineManager.Instance.OnConnectedToSession += SubscribeSession;
+        Debug.Log($"[StartGameMatch] OnEnable() 호출됨. OnlineManager.Instance={(OnlineManager.Instance == null ? "null" : "있음")}");
+        if (OnlineManager.Instance == null)
+        {
+            // OnlineManager가 이 컴포넌트보다 늦게 생성/활성화되는 씬 초기화 순서 문제를
+            // 대비한 방어 코드입니다. 매 프레임 확인하다가 생기는 즉시 구독합니다.
+            Debug.Log("[StartGameMatch] OnlineManager.Instance가 아직 없음 - 생길 때까지 대기 코루틴 시작");
+            StartCoroutine(WaitForOnlineManagerThenSubscribe());
+            return;
+        }
+
+        SubscribeToOnlineManager();
+    }
+
+    private IEnumerator WaitForOnlineManagerThenSubscribe()
+    {
+        while (OnlineManager.Instance == null) yield return null;
+        Debug.Log("[StartGameMatch] OnlineManager.Instance가 뒤늦게 감지됨 - 지금 구독합니다.");
+        SubscribeToOnlineManager();
+    }
+
+    private void SubscribeToOnlineManager()
+    {
+        OnlineManager.Instance.OnConnectedToSession += HandleConnected;
         SubscribeSession();
+
+        Debug.Log($"[StartGameMatch] SubscribeToOnlineManager: IsConnected={OnlineManager.Instance.IsConnected}");
+        // 이전 씬(로비/캐릭터선택)을 거쳐 들어온 경우처럼 이미 연결이 끝나있는 상태라면
+        // OnConnectedToSession 이벤트가 이 씬에서는 다시 발생하지 않으므로 즉시 확인합니다.
+        if (OnlineManager.Instance.IsConnected) HandleConnected();
     }
 
     private void OnDisable()
     {
         if (OnlineManager.Instance == null) return;
-        OnlineManager.Instance.OnConnectedToSession -= SubscribeSession;
+        OnlineManager.Instance.OnConnectedToSession -= HandleConnected;
         UnsubscribeSession();
     }
 
     private void SubscribeSession()
     {
         var session = OnlineManager.Instance.Session;
+        Debug.Log($"[StartGameMatch] SubscribeSession 호출. session={(session == null ? "null" : "있음")}");
         if (session == null) return;
         session.OnPlayer1CharacterSet += FindCharacterIndex_Player1;
         session.OnPlayer2CharacterSet += FindCharacterIndex_Player2;
@@ -93,17 +127,19 @@ public class StartGameMatch : MonoBehaviour
         session.OnCreateGridRequested -= CreateGrid;
     }
 
-    private void Start()
+    private void HandleConnected()
     {
-        if (OnlineManager.Instance != null && OnlineManager.Instance.IsConnected)
-        {
-            if (OnlineManager.IsLocalTestMode) StartLocalTest();
-            else CheckStartGame();
-        }
+        Debug.Log($"[StartGameMatch] HandleConnected() 호출됨. hasStartedFlow={hasStartedFlow}, IsLocalTestMode={OnlineManager.IsLocalTestMode}");
+        if (hasStartedFlow) return;
+        hasStartedFlow = true;
+
+        if (OnlineManager.IsLocalTestMode) StartLocalTest();
+        else CheckStartGame();
     }
 
     void FindCharacterIndex_Player1(string player1NickName)
     {
+        Debug.Log($"[StartGameMatch] FindCharacterIndex_Player1('{player1NickName}') 호출");
         player1Name = player1NickName;
         player1characterIndex = Array.IndexOf(characterNames, player1NickName);
         player1CharacterImage.sprite = characterfaceImages[player1characterIndex];
@@ -117,10 +153,12 @@ public class StartGameMatch : MonoBehaviour
 
         GameOverPlayer1Name.sprite = characterTextImages[player1characterIndex];
         GameOverPlayer1Image.sprite = characterImages[player1characterIndex];
+        Debug.Log("[StartGameMatch] FindCharacterIndex_Player1 완료");
     }
 
     void FindCharacterIndex_Player2(string player2NickName)
     {
+        Debug.Log($"[StartGameMatch] FindCharacterIndex_Player2('{player2NickName}') 호출");
         player2Name = player2NickName;
         player2characterIndex = Array.IndexOf(characterNames, player2NickName);
         player2CharacterImage.sprite = characterfaceImages[player2characterIndex];
@@ -134,6 +172,7 @@ public class StartGameMatch : MonoBehaviour
 
         GameOverPlayer2Name.sprite = characterTextImages[player2characterIndex];
         GameOverPlayer2Image.sprite = characterImages[player2characterIndex];
+        Debug.Log("[StartGameMatch] FindCharacterIndex_Player2 완료");
     }
 
     void CheckStartGame()
@@ -157,11 +196,13 @@ public class StartGameMatch : MonoBehaviour
     /// </summary>
     private void StartLocalTest()
     {
+        Debug.Log("[StartGameMatch] StartLocalTest() 진입");
         string localCharacterName = OnlineManager.LocalSelectedCharacterName;
         FindCharacterIndex_Player1(localCharacterName);
         FindCharacterIndex_Player2(localCharacterName);
 
         VsStart.SetActive(true);
+        Debug.Log("[StartGameMatch] StartLocalTest: CreateGrid를 2초 뒤 호출 예약");
         Invoke(nameof(CreateGrid), 2f);
     }
 
@@ -172,13 +213,17 @@ public class StartGameMatch : MonoBehaviour
 
     void CreateGrid()
     {
+        Debug.Log("[StartGameMatch] CreateGrid() 호출됨 -> CountDownToStartGame 코루틴 시작");
         StartCoroutine(CountDownToStartGame());
     }
 
     private IEnumerator CountDownToStartGame()
     {
+        Debug.Log("[StartGameMatch] CountDownToStartGame 코루틴 진입, 2초 대기 시작");
         yield return new WaitForSeconds(2f);
+        Debug.Log($"[StartGameMatch] GamePlayer1/2 SetActive(true) 호출 직전. GamePlayer1={(GamePlayer1 == null ? "null!!" : "있음")}, GamePlayer2={(GamePlayer2 == null ? "null!!" : "있음")}");
         GamePlayer1.SetActive(true); GamePlayer2.SetActive(true);
+        Debug.Log("[StartGameMatch] GamePlayer1/2 SetActive(true) 완료");
         yield return new WaitForSeconds(1f);
         Vsanimator.SetTrigger("end");
 
@@ -200,15 +245,18 @@ public class StartGameMatch : MonoBehaviour
 
         if (OnlineManager.IsLocalTestMode)
         {
-            // 로컬 테스트에서는 상대가 없으니 양쪽 보드를 전부 이 클라이언트가 시작시킵니다.
+            // 로컬 테스트에서는 상대가 없으니 Player1 보드만 실제로 플레이 가능하게 시작합니다.
+            // Player2 보드(GamePlayer2)는 위에서 이미 활성화되어 화면에 그대로 보이지만,
+            // 스포너를 시작하지 않으므로 조작할 조각이 스폰되지 않고 조용히 비어 있습니다.
+            Debug.Log("[StartGameMatch] 로컬 테스트: player1startGame.StartGame() 호출");
             player1startGame.StartGame();
-            player2startGame.StartGame();
         }
         else
         {
             if (OnlineManager.Instance.IsMasterClient) player1startGame.StartGame();
             if (!OnlineManager.Instance.IsMasterClient) player2startGame.StartGame();
         }
+        Debug.Log("[StartGameMatch] CountDownToStartGame 코루틴 완료");
     }
 
     private void Update()

@@ -65,11 +65,35 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
         currentIndex = Random.Range(0, Tetrominoes.Length);
         while (CheckIfBlockHasAlreadySpawned(currentIndex)) currentIndex = Random.Range(0, Tetrominoes.Length);
 
-        // PUN2 버전은 PhotonNetwork.Instantiate에 리소스 경로 문자열을 넘겼지만,
-        // Fusion은 프리팹에 붙은 NetworkObject를 직접 스폰합니다.
-        // [에디터 설정 필요] Tetrominoes 배열의 모든 프리팹에 NetworkObject 컴포넌트가 있어야 합니다.
+        GameObject prefab = Tetrominoes[currentIndex];
+        if (prefab == null)
+        {
+            Debug.LogError($"[Player1_TetrominoSpawner] Tetrominoes[{currentIndex}] 프리팹이 비어있습니다 (Inspector에서 배열을 확인하세요).");
+            return;
+        }
+
+        NetworkObject prefabNetworkObject = prefab.GetComponent<NetworkObject>();
+        if (prefabNetworkObject == null)
+        {
+            Debug.LogError($"[Player1_TetrominoSpawner] '{prefab.name}' (index {currentIndex}) 프리팹에 NetworkObject 컴포넌트가 없습니다. 프리팹을 열어 NetworkObject + NetworkTransform을 추가하고 저장하세요.");
+            return;
+        }
+
+        if (OnlineManager.Instance == null || OnlineManager.Instance.Runner == null)
+        {
+            Debug.LogError("[Player1_TetrominoSpawner] OnlineManager 또는 Runner가 아직 준비되지 않았습니다.");
+            return;
+        }
+
         NetworkObject spawned = OnlineManager.Instance.Runner.Spawn(
-            Tetrominoes[currentIndex].GetComponent<NetworkObject>(), Vector3.zero, Quaternion.identity);
+            prefabNetworkObject, Vector3.zero, Quaternion.identity);
+
+        if (spawned == null)
+        {
+            Debug.LogError($"[Player1_TetrominoSpawner] '{prefab.name}' 스폰에 실패했습니다 (Runner.Spawn이 null 반환).");
+            return;
+        }
+
         GameObject nextTetromino = spawned.gameObject;
 
         nextTetromino.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);

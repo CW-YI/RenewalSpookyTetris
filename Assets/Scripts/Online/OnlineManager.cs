@@ -22,6 +22,10 @@ using UnityEngine;
 /// 테스트하려는 씬(보통 실제 게임 씬)을 에디터에서 직접 열고 Play를 누르세요.
 /// Fusion의 GameMode.Single(오프라인, Photon 서버 연결 없음)로 세션을 시작하고,
 /// StartGameMatch가 상대방 캐릭터 동기화 없이 바로 양쪽 보드를 시작합니다.
+///
+/// [디버그용 로그]
+/// 로컬 테스트가 어디서 멈추는지 추적하기 위해 임시로 Debug.Log를 여러 곳에 심어뒀습니다.
+/// 문제 해결되면 지워도 됩니다.
 /// </summary>
 public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
 {
@@ -67,8 +71,10 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
 
     private void Start()
     {
+        Debug.Log($"[OnlineManager] Start() 호출됨. autoStartLocalTestOnPlay={autoStartLocalTestOnPlay}, Runner={(Runner == null ? "null" : "있음")}");
         if (autoStartLocalTestOnPlay && (Runner == null || !Runner.IsRunning))
         {
+            Debug.Log("[OnlineManager] StartLocalTestSession() 호출 시작");
             StartLocalTestSession();
         }
     }
@@ -124,10 +130,12 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     /// </summary>
     public async void StartLocalTestSession()
     {
+        Debug.Log("[OnlineManager] StartLocalTestSession() 진입");
         IsLocalTestMode = true;
 
         if (Runner != null && Runner.IsRunning)
         {
+            Debug.Log("[OnlineManager] 기존 Runner 종료 대기(Shutdown) 중...");
             await Runner.Shutdown();
         }
 
@@ -140,12 +148,17 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
             GameMode = GameMode.Single,
         };
 
+        Debug.Log("[OnlineManager] Runner.StartGame(Single) 호출 직전");
         var result = await Runner.StartGame(args);
+        Debug.Log($"[OnlineManager] Runner.StartGame 완료. Ok={result.Ok}, ShutdownReason={result.ShutdownReason}");
 
         if (result.Ok)
         {
+            Debug.Log("[OnlineManager] 로컬 테스트 세션 시작 성공. TrySpawnSessionSync 호출");
             TrySpawnSessionSync();
+            Debug.Log("[OnlineManager] OnConnectedToSession 이벤트 Invoke 직전 (구독자 수: " + (OnConnectedToSession?.GetInvocationList().Length ?? 0) + ")");
             OnConnectedToSession?.Invoke();
+            Debug.Log("[OnlineManager] OnConnectedToSession 이벤트 Invoke 완료");
         }
         else
         {
@@ -155,10 +168,21 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
 
     private void TrySpawnSessionSync()
     {
+        Debug.Log($"[OnlineManager] TrySpawnSessionSync 호출. Session={(Session == null ? "null" : "이미 있음")}, Runner={(Runner == null ? "null" : "있음")}, IsLocalTestMode={IsLocalTestMode}, IsMasterClient={IsMasterClient}, sessionSyncPrefab={sessionSyncPrefab}");
         if (Session != null || Runner == null) return;
         if (!IsLocalTestMode && !IsMasterClient) return; // Shared 모드에서는 마스터만 스폰
+
         var obj = Runner.Spawn(sessionSyncPrefab, Vector3.zero, Quaternion.identity);
+        Debug.Log($"[OnlineManager] Runner.Spawn 결과: obj={(obj == null ? "null!! (sessionSyncPrefab이 비어있거나 스폰 실패)" : obj.name)}");
+
+        if (obj == null)
+        {
+            Debug.LogError("[OnlineManager] SessionSync 스폰 실패 - OnlineManager 인스펙터의 'Session Sync Prefab' 필드를 확인하세요.");
+            return;
+        }
+
         Session = obj.GetComponent<SessionSync>();
+        Debug.Log($"[OnlineManager] Session 컴포넌트 할당 결과: {(Session == null ? "null!! (프리팹에 SessionSync 컴포넌트가 없음)" : "정상")}");
     }
 
     public async void Disconnect()
@@ -208,7 +232,7 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     public void OnSceneLoadStart(NetworkRunner runner) { }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
-    public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ArraySegment<byte> data) { }
+    public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data) { }
     public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
     #endregion
 }
