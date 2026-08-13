@@ -96,7 +96,7 @@ public class Player1_TetrisBlock : TetrisBlock
         // PUN2 버전은 "오프라인(비연결) 모드"에서도 동작하도록 만들어져 있었지만,
         // Fusion 버전은 항상 세션에 연결되어 있다고 가정합니다. 이 조각을 실제로
         // 움직이고 있는(권한을 가진) 클라이언트만 고스트 피스를 만듭니다.
-        if (Object.HasStateAuthority) InstantiateGhostPiece();
+        if (HasControlAuthority) InstantiateGhostPiece();
     }
 
     private float debugLogTimer = 0f;
@@ -114,7 +114,7 @@ public class Player1_TetrisBlock : TetrisBlock
 
         // PUN2의 "PhotonNetwork.IsMasterClient" 체크를 Fusion의 오브젝트별 권한 체크로 대체했습니다.
         // 이 조각의 State Authority를 가진 클라이언트(=이 조각을 스폰한 클라이언트)만 입력을 처리합니다.
-        if (Object != null && Object.HasStateAuthority)
+        if (HasControlAuthority)
         {
             if (!IsGameOver())
             {
@@ -297,7 +297,11 @@ public class Player1_TetrisBlock : TetrisBlock
             }
             previousRotation = 0;
         }
-        if (transform.hierarchyCount == 0 && Object.HasStateAuthority) Runner.Despawn(Object);
+        if (transform.hierarchyCount == 0)
+        {
+            if (OnlineManager.IsLocalTestMode) Destroy(gameObject);
+            else if (Object != null && Object.HasStateAuthority) Runner.Despawn(Object);
+        }
         if (GroundCheck()) placementDelay_timer += Time.deltaTime;
     }
 
@@ -339,7 +343,8 @@ public class Player1_TetrisBlock : TetrisBlock
             positionsX.Add(roundedX); positionsY.Add(roundedY);
         }
         //audioSource.Play();
-        RPC_AddToGrid(positionsX.ToArray(), positionsY.ToArray());
+        if (OnlineManager.IsLocalTestMode) ApplyAddToGrid(positionsX.ToArray(), positionsY.ToArray());
+        else RPC_AddToGrid(positionsX.ToArray(), positionsY.ToArray());
         OnAddToGridFunctionCalled?.Invoke();
         highestHeight = GetHighestY();
     }
@@ -370,6 +375,11 @@ public class Player1_TetrisBlock : TetrisBlock
 
     [Rpc(RpcSources.All, RpcTargets.All)]
     void RPC_AddToGrid(int[] positionsX, int[] positionsY)
+    {
+        ApplyAddToGrid(positionsX, positionsY);
+    }
+
+    private void ApplyAddToGrid(int[] positionsX, int[] positionsY)
     {
         numberOfBlocksPlaced += 1;
 
@@ -481,11 +491,17 @@ public class Player1_TetrisBlock : TetrisBlock
         numberOfLinesDeleted += 1;
         yield return new WaitForSeconds(0.2f);
 
-        RPC_DeleteLine(i);
+        if (OnlineManager.IsLocalTestMode) ApplyDeleteLine(i);
+        else RPC_DeleteLine(i);
     }
 
     [Rpc(RpcSources.All, RpcTargets.All)]
     void RPC_DeleteLine(int i)
+    {
+        ApplyDeleteLine(i);
+    }
+
+    private void ApplyDeleteLine(int i)
     {
         for (int j = leftMostXAxis; j <= width; ++j)
         {
@@ -612,13 +628,19 @@ public class Player1_TetrisBlock : TetrisBlock
             tetrominoSpawner.enabled = false;
             PvPLineController.P1_roundWon++;
 
-            RPC_ResetGrid();
+            if (OnlineManager.IsLocalTestMode) ApplyResetGrid();
+            else RPC_ResetGrid();
             StartCoroutine("Reinstantiate");
         }
     }
 
     [Rpc(RpcSources.All, RpcTargets.All)]
     void RPC_ResetGrid()
+    {
+        ApplyResetGrid();
+    }
+
+    private void ApplyResetGrid()
     {
         for (int x = leftMostXAxis; x < width; ++x)
         {
@@ -640,9 +662,11 @@ public class Player1_TetrisBlock : TetrisBlock
         Debug.Log("REINSTANTIATE");
         this.enabled = false;
         FindAnyObjectByType<Player1_TetrominoSpawner>().NewTetromino();
-        if (Object != null && Object.IsValid && Object.HasStateAuthority) Runner.Despawn(Object);
+        if (!OnlineManager.IsLocalTestMode && Object != null && Object.IsValid && Object.HasStateAuthority) Runner.Despawn(Object);
         else Destroy(gameObject);
     }
+    private bool HasControlAuthority => OnlineManager.IsLocalTestMode || (Object != null && Object.HasStateAuthority);
+
     bool IsGameOver()
     {
         for (int i = leftMostXAxis; i < width; i++)
