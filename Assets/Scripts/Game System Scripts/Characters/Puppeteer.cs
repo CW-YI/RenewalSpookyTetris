@@ -1,10 +1,8 @@
-using Photon.Pun;
-using Photon.Pun.Demo.Cockpit;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class Puppeteer : MonoBehaviourPun
+public class Puppeteer : MonoBehaviour
 {
     // Start is called before the first frame update
 
@@ -20,6 +18,8 @@ public class Puppeteer : MonoBehaviourPun
 
     private string[] requiredTags = { "L", "J", "Z", "S", "T", "O", "I" };
 
+    private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+
     void Start()
     {
         Player1_TetrisBlock.OnSendGarbageLinesToOpponent += P1_CheckPassive;
@@ -32,39 +32,53 @@ public class Puppeteer : MonoBehaviourPun
         Player1_TetrisBlock.OnSendGarbageLinesToOpponent -= P1_CheckPassive;
         Player2_TetrisBlock.OnSendGarbageLinesToOpponent -= P2_CheckPassive;
     }
+
+    private void OnEnable()
+    {
+        if (Session == null) return;
+        Session.OnPuppeteerSetBoolAsTrueP1 += HandleSetBoolAsTrueP1;
+        Session.OnPuppeteerSetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
+    }
+
+    private void OnDisable()
+    {
+        if (Session == null) return;
+        Session.OnPuppeteerSetBoolAsTrueP1 -= HandleSetBoolAsTrueP1;
+        Session.OnPuppeteerSetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
+    }
+
     void Update()
     {
-        if(startGameMatch.gameStarted && Input.GetKeyDown(KeyCode.A)) UseActive();
+        if (startGameMatch.gameStarted && Input.GetKeyDown(KeyCode.A)) UseActive();
     }
 
     #region initalize
     private void Initialize()
     {
-        if (PhotonNetwork.LocalPlayer.NickName != "Puppeteer") return;
+        if (OnlineManager.Instance == null) return;
+        if (OnlineManager.LocalSelectedCharacterName != "Puppeteer") return;
 
-        if (PhotonNetwork.IsMasterClient)
+        if (OnlineManager.Instance.IsMasterClient)
         {
             gameCharacter.player1_maxSkillGauge = 6f;
             gameCharacter.player1_skill_6 = true;
-            photonView.RPC("SetBoolAsTrue_P1", RpcTarget.Others);
+            Session?.RPC_Puppeteer_SetBoolAsTrueP1();
         }
-        else if (!PhotonNetwork.IsMasterClient) 
+        else if (!OnlineManager.Instance.IsMasterClient)
         {
             gameCharacter.player2_maxSkillGauge = 6.0f;
             gameCharacter.player2_skill_6 = true;
-            photonView.RPC("SetBoolAsTrue_P2", RpcTarget.MasterClient);
+            Session?.RPC_Puppeteer_SetBoolAsTrueP2();
         }
     }
 
-    [PunRPC]
-    void SetBoolAsTrue_P1()
+    void HandleSetBoolAsTrueP1()
     {
         gameCharacter.player1_skill_6 = true;
         gameCharacter.player1_maxSkillGauge = 6.0f;
         gameCharacter.player1_currentSkillGauge = 0f;
     }
-    [PunRPC]
-    void SetBoolAsTrue_P2()
+    void HandleSetBoolAsTrueP2()
     {
         gameCharacter.player2_skill_6 = true;
         gameCharacter.player2_maxSkillGauge = 6.0f;
@@ -75,9 +89,12 @@ public class Puppeteer : MonoBehaviourPun
     #region active
     void UseActive()
     {
-        if (PhotonNetwork.LocalPlayer.NickName != "Puppeteer") return;
+        if (OnlineManager.Instance == null) return;
+        if (OnlineManager.LocalSelectedCharacterName != "Puppeteer") return;
 
-        if (PhotonNetwork.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
+        // 참고: 원본 코드에도 이 스킬은 네트워크 RPC 없이 로컬에서만 grid 배열을 재배치합니다.
+        // (상대방 화면에는 반영되지 않는 원본의 동작을 그대로 유지했습니다.)
+        if (OnlineManager.Instance.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
             animator_p1.SetTrigger("Attack");
             gameCharacter.player1_currentSkillGauge = 0f;
@@ -93,7 +110,7 @@ public class Puppeteer : MonoBehaviourPun
             tetrisBlock.gameObject.transform.DetachChildren();
 
             for (int y = Player1_TetrisBlock.bottomHeight; y < Player1_TetrisBlock.height; ++y)
-                for (int x = Player1_TetrisBlock.leftMostXAxis; x <= Player1_TetrisBlock.width; ++ x)
+                for (int x = Player1_TetrisBlock.leftMostXAxis; x <= Player1_TetrisBlock.width; ++x)
                     if (Player1_TetrisBlock.grid_1[x, y] == null)
                         switch (count)
                         {
@@ -105,14 +122,14 @@ public class Puppeteer : MonoBehaviourPun
 
             tetrisBlock.DeleteBlock();
         }
-        else if (!PhotonNetwork.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
+        else if (!OnlineManager.Instance.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
         {
             animator_p2.SetTrigger("Attack");
             gameCharacter.player2_currentSkillGauge = 0f;
             int count = 0;
             Player2_TetrisBlock tetrisBlock = FindAnyObjectByType<Player2_TetrisBlock>();
             Transform block1, block2, block3, block4;
-            block1 = tetrisBlock.gameObject.transform.GetChild(0); 
+            block1 = tetrisBlock.gameObject.transform.GetChild(0);
             block2 = tetrisBlock.gameObject.transform.GetChild(1);
             block3 = tetrisBlock.gameObject.transform.GetChild(2);
             block4 = tetrisBlock.gameObject.transform.GetChild(3);
@@ -132,7 +149,6 @@ public class Puppeteer : MonoBehaviourPun
 
             tetrisBlock.DeleteBlock();
         }
-
     }
     #endregion
 

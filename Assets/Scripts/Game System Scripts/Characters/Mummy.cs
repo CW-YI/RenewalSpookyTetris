@@ -1,10 +1,8 @@
-using Photon.Pun;
-using Photon.Pun.Demo.Procedural;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public class Mummy : MonoBehaviourPun
+public class Mummy : MonoBehaviour
 {
     public static Mummy Instance { get; private set; }
 
@@ -24,22 +22,54 @@ public class Mummy : MonoBehaviourPun
     int P2_original_left = 32;
     int P2_original_width = 41;
     int P2_original_bottom = 3;
+
+    private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+
     private void Start()
     {
         SceneManager.sceneLoaded += OnSceneLoaded;
-        
     }
 
     private void Update()
     {
+        // 원본 코드 그대로 보존: gameStarted가 true인 동안 매 프레임 Initialize()가 호출됩니다.
+        // 원본에는 재실행을 막는 가드(hasInit 등)가 없어서, Mummy를 선택한 클라이언트에서는
+        // BlockGrid RPC가 매 프레임 다시 브로드캐스트되어 unremoveable_Block이 계속 추가로 생성될 수 있습니다.
+        // 이는 원본 PUN2 코드에도 이미 존재하던 동작이라 그대로 유지했습니다 (버그로 보이면 별도로 알려주세요).
         if (startGameMatch.gameStarted) Initialize();
         Trigger_MummyActive();
     }
 
-    
+
     private void OnDestroy()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
+
+    private void OnEnable()
+    {
+        if (Session == null) return;
+
+        Session.OnMummySetBoolAsTrueP1 += HandleSetBoolAsTrueP1;
+        Session.OnMummySetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
+        Session.OnMummyBlockGrid += HandleBlockGrid;
+        Session.OnMummyActiveAbilityRequested += HandleMummyActiveAbilityRequested;
+        Session.OnMummyShowWarning += HandleShowWarning;
+        Session.OnMummyCreateBlocks += HandleCreateBlocks;
+        Session.OnMummyDestroyBlocks += HandleDestroyBlocks;
+    }
+
+    private void OnDisable()
+    {
+        if (Session == null) return;
+
+        Session.OnMummySetBoolAsTrueP1 -= HandleSetBoolAsTrueP1;
+        Session.OnMummySetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
+        Session.OnMummyBlockGrid -= HandleBlockGrid;
+        Session.OnMummyActiveAbilityRequested -= HandleMummyActiveAbilityRequested;
+        Session.OnMummyShowWarning -= HandleShowWarning;
+        Session.OnMummyCreateBlocks -= HandleCreateBlocks;
+        Session.OnMummyDestroyBlocks -= HandleDestroyBlocks;
     }
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -49,68 +79,41 @@ public class Mummy : MonoBehaviourPun
 
     private void Initialize()
     {
-        if (PhotonNetwork.LocalPlayer.NickName != "Mummy")
+        if (OnlineManager.Instance == null) return;
+
+        if (OnlineManager.LocalSelectedCharacterName != "Mummy")
         {
             enabled = false;
             return;
         }
 
-        if (PhotonNetwork.IsMasterClient)
+        if (OnlineManager.Instance.IsMasterClient)
         {
-            photonView.RPC("BlockGrid", RpcTarget.All, 1);
+            Session?.RPC_Mummy_BlockGrid(1);
             gameCharacter.player1_maxSkillGauge = 4.0f;
             Player1_TetrisBlock.leftMostXAxis = 10;
             Player1_TetrisBlock.width = 17;
             Player1_TetrisBlock.bottomHeight = 7;
-            
+
             gameCharacter.player1_skill_4 = true;
-            photonView.RPC("SetBoolAsTrue_P1", RpcTarget.Others);
+            Session?.RPC_Mummy_SetBoolAsTrueP1();
         }
-
-
-        else if (!PhotonNetwork.IsMasterClient)
+        else if (!OnlineManager.Instance.IsMasterClient)
         {
-            photonView.RPC("BlockGrid", RpcTarget.All, 2);
+            Session?.RPC_Mummy_BlockGrid(2);
             gameCharacter.player2_maxSkillGauge = 4.0f;
             Player2_TetrisBlock.leftMostXAxis = 33;
             Player2_TetrisBlock.width = 40;
             Player2_TetrisBlock.bottomHeight = 7;
-            
+
             gameCharacter.player2_skill_4 = true;
-            photonView.RPC("SetBoolAsTrue_P2", RpcTarget.MasterClient);
-
+            Session?.RPC_Mummy_SetBoolAsTrueP2();
         }
     }
-    [PunRPC]
-    private void Uninit()
-    {
-        if (PhotonNetwork.LocalPlayer.NickName != "Mummy") return;
 
-        if (PhotonNetwork.IsMasterClient)
-        {
-            Player1_TetrisBlock.leftMostXAxis = 9;
-            Player1_TetrisBlock.width = 18;
-            Player1_TetrisBlock.bottomHeight = 3;
+    // 참고: 원본의 Uninit()은 어디서도 호출되지 않는 죽은 코드였기 때문에 이관 과정에서 제외했습니다.
 
-            gameCharacter.player1_skill_4 = false;
-        }
-        else if (!PhotonNetwork.IsMasterClient)
-        {
-            Debug.Log("P2 reverted");
-            Player2_TetrisBlock.leftMostXAxis = 32;
-            Player2_TetrisBlock.width = 41;
-            Player2_TetrisBlock.bottomHeight = 3;
-
-            gameCharacter.player2_skill_4 = false;
-        }
-
-        gameCharacter.player1_currentSkillGauge = 0f;
-        gameCharacter.player2_currentSkillGauge = 0f;
-    }
-   
-
-    [PunRPC]
-    void SetBoolAsTrue_P1()
+    void HandleSetBoolAsTrueP1()
     {
         gameCharacter.player1_skill_4 = true;
         gameCharacter.player1_skill_6 = false;
@@ -118,8 +121,7 @@ public class Mummy : MonoBehaviourPun
         gameCharacter.player1_currentSkillGauge = 0f;
         Player1_TetrisBlock.highestHeight += 4;
     }
-    [PunRPC]
-    void SetBoolAsTrue_P2()
+    void HandleSetBoolAsTrueP2()
     {
         gameCharacter.player2_skill_4 = true;
         gameCharacter.player2_skill_6 = false;
@@ -127,8 +129,8 @@ public class Mummy : MonoBehaviourPun
         gameCharacter.player2_currentSkillGauge = 0f;
         Player2_TetrisBlock.highestHeight += 4;
     }
-    [PunRPC]
-    void BlockGrid(int player)
+
+    void HandleBlockGrid(int player)
     {
         if (player == 1)
         {
@@ -149,7 +151,6 @@ public class Mummy : MonoBehaviourPun
                 }
             }
         }
-
         else if (player == 2)
         {
             for (int y = P2_original_bottom; y < Player2_TetrisBlock.height; ++y)
@@ -170,34 +171,42 @@ public class Mummy : MonoBehaviourPun
             }
         }
     }
+
     private void Trigger_MummyActive()
     {
+        if (OnlineManager.Instance == null) return;
+
         if (Input.GetKeyDown(KeyCode.A))
         {
-            if (PhotonNetwork.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
+            if (OnlineManager.Instance.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
             {
-                if (PhotonNetwork.LocalPlayer.NickName == "Mummy")
+                if (OnlineManager.LocalSelectedCharacterName == "Mummy")
                 {
-                    photonView.RPC("Mummy_ActiveAbility", RpcTarget.All);
+                    Session?.RPC_Mummy_ActiveAbilityRequested();
                     animator_p1.SetTrigger("Attack");
                 }
             }
-            else if (!PhotonNetwork.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
+            else if (!OnlineManager.Instance.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
             {
-                if (PhotonNetwork.LocalPlayer.NickName == "Mummy")
+                if (OnlineManager.LocalSelectedCharacterName == "Mummy")
                 {
-                    photonView.RPC("Mummy_ActiveAbility", RpcTarget.All);
+                    Session?.RPC_Mummy_ActiveAbilityRequested();
                     animator_p2.SetTrigger("Attack");
                 }
             }
         }
     }
-    [PunRPC]
+
+    void HandleMummyActiveAbilityRequested()
+    {
+        StartCoroutine(Mummy_ActiveAbility());
+    }
+
     private IEnumerator Mummy_ActiveAbility()
     {
-        if (PhotonNetwork.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
+        if (OnlineManager.Instance.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
-            if (PhotonNetwork.LocalPlayer.NickName == "Mummy")
+            if (OnlineManager.LocalSelectedCharacterName == "Mummy")
             {
                 Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
                 gameCharacter.player1_currentSkillGauge = 0f;
@@ -207,16 +216,16 @@ public class Mummy : MonoBehaviourPun
 
                 Debug.Log("height:" + Player2_TetrisBlock.highestHeight);
 
-                photonView.RPC("ShowWarning", RpcTarget.All, Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.highestHeight);
+                Session?.RPC_Mummy_ShowWarning(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.highestHeight);
                 yield return new WaitForSeconds(2);
-                photonView.RPC("CreateBlocks", RpcTarget.All, Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.highestHeight);
+                Session?.RPC_Mummy_CreateBlocks(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.highestHeight);
                 yield return new WaitForSeconds(5);
-                photonView.RPC("DestroyBlocks", RpcTarget.All, Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.highestHeight);
+                Session?.RPC_Mummy_DestroyBlocks(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.highestHeight);
             }
         }
-        else if (!PhotonNetwork.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
+        else if (!OnlineManager.Instance.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
         {
-            if (PhotonNetwork.LocalPlayer.NickName == "Mummy")
+            if (OnlineManager.LocalSelectedCharacterName == "Mummy")
             {
                 Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
 
@@ -225,15 +234,20 @@ public class Mummy : MonoBehaviourPun
                 if (gameCharacter.player2_skill_4) gameCharacter.player2_skillGauge_4.fillAmount = 0f;
                 else if (gameCharacter.player2_skill_6) gameCharacter.player2_skillGauge_6.fillAmount = 0f;
 
-                photonView.RPC("ShowWarning", RpcTarget.All, Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.highestHeight);
+                Session?.RPC_Mummy_ShowWarning(Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.highestHeight);
                 yield return new WaitForSeconds(2);
-                photonView.RPC("CreateBlocks", RpcTarget.All, Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.highestHeight);
+                Session?.RPC_Mummy_CreateBlocks(Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.highestHeight);
                 yield return new WaitForSeconds(5);
-                photonView.RPC("DestroyBlocks", RpcTarget.All, Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.highestHeight);
+                Session?.RPC_Mummy_DestroyBlocks(Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.highestHeight);
             }
         }
     }
-    [PunRPC]
+
+    void HandleShowWarning(int leftMostX, int highestY)
+    {
+        StartCoroutine(ShowWarning(leftMostX, highestY));
+    }
+
     IEnumerator ShowWarning(int leftMostX, int highestY)
     {
         GameObject block1 = Instantiate(warning_Block, new Vector3(leftMostX + 2, highestY + 3, 0), Quaternion.identity);
@@ -250,13 +264,12 @@ public class Mummy : MonoBehaviourPun
             r1.color = Color.grey; r2.color = Color.grey;
             yield return new WaitForSeconds(0.2f);
         }
-        
+
         Destroy(block1);
         Destroy(block2);
     }
 
-    [PunRPC]
-    private void CreateBlocks(int leftMostX, int highestY)
+    void HandleCreateBlocks(int leftMostX, int highestY)
     {
         GameObject block1 = Instantiate(unremoveable_Block, new Vector3(leftMostX + 2, highestY + 3, 0), Quaternion.identity);
         GameObject block2 = Instantiate(unremoveable_Block, new Vector3(leftMostX + 5, highestY + 3, 0), Quaternion.identity);
@@ -273,8 +286,7 @@ public class Mummy : MonoBehaviourPun
         }
     }
 
-    [PunRPC]
-    private void DestroyBlocks(int leftMostX, int highestY)
+    void HandleDestroyBlocks(int leftMostX, int highestY)
     {
         if (leftMostX < Player1_TetrisBlock.width)
         {
@@ -293,17 +305,4 @@ public class Mummy : MonoBehaviourPun
             Player2_TetrisBlock.grid_2[leftMostX + 5, highestY + 3] = null;
         }
     }
-
-    //#region inheritance
-    //[PunRPC]
-    //protected override void UpdateGaugePlayer1(float gauge)
-    //{
-    //    base.UpdateGaugePlayer1(gauge);
-    //}
-    //[PunRPC]
-    //protected override void UpdateGaugePlayer2(float gauge)
-    //{
-    //    base.UpdateGaugePlayer2(gauge);
-    //}
-    //#endregion
 }

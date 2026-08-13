@@ -1,12 +1,9 @@
-using Photon.Pun;
-using Photon.Realtime;
 using System.Collections;
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public class ResultScreen : MonoBehaviourPunCallbacks
+public class ResultScreen : MonoBehaviour
 {
     #region p1
     public TextMeshProUGUI p1_score_UI;
@@ -50,9 +47,18 @@ public class ResultScreen : MonoBehaviourPunCallbacks
     float p2_timeElapsed;
     #endregion
 
+    private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
 
-    public override void OnEnable()
+    private void OnEnable()
     {
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnDisconnectedEvent += HandleDisconnected;
+
+        if (Session != null)
+        {
+            Session.OnSyncP1Values += HandleSyncP1Values;
+            Session.OnSyncP2Values += HandleSyncP2Values;
+        }
+
         if (PvPLineController.P1_roundWon > PvPLineController.P2_roundWon)
         {
             p1Win.SetActive(true); p2Lose.SetActive(true);
@@ -64,7 +70,7 @@ public class ResultScreen : MonoBehaviourPunCallbacks
             Debug.Log("player2win");
         }
 
-        if (PhotonNetwork.IsMasterClient)
+        if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
         {
             // Master client calculates P1 values
             CalculateAndUpdateP1Values();
@@ -75,12 +81,24 @@ public class ResultScreen : MonoBehaviourPunCallbacks
             CalculateAndUpdateP2Values();
         }
     }
+
+    private void OnDisable()
+    {
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnDisconnectedEvent -= HandleDisconnected;
+
+        if (Session != null)
+        {
+            Session.OnSyncP1Values -= HandleSyncP1Values;
+            Session.OnSyncP2Values -= HandleSyncP2Values;
+        }
+    }
+
     void CalculateAndUpdateP1Values()
     {
         Player1_TetrisBlock.piecesPerSecond = (float)Player1_TetrisBlock.numberOfBlocksPlaced / StartGameMatch.timeElapsed;
         Player1_TetrisBlock.linesPerMinute = ((float)Player1_TetrisBlock.numberOfLinesDeleted / StartGameMatch.timeElapsed) * 60f;
 
-        photonView.RPC("SyncP1Values", RpcTarget.All, Player1_TetrisBlock.piecesPerSecond, Player1_TetrisBlock.linesPerMinute);
+        Session?.RPC_SyncP1Values(Player1_TetrisBlock.piecesPerSecond, Player1_TetrisBlock.linesPerMinute);
     }
 
     void CalculateAndUpdateP2Values()
@@ -89,11 +107,10 @@ public class ResultScreen : MonoBehaviourPunCallbacks
 
         Player2_TetrisBlock.linesPerMinute = ((float)Player2_TetrisBlock.numberOfLinesDeleted / StartGameMatch.timeElapsed) * 60f;
 
-        photonView.RPC("SyncP2Values", RpcTarget.All, Player2_TetrisBlock.piecesPerSecond, Player2_TetrisBlock.linesPerMinute);
+        Session?.RPC_SyncP2Values(Player2_TetrisBlock.piecesPerSecond, Player2_TetrisBlock.linesPerMinute);
     }
 
-    [PunRPC]
-    private void SyncP1Values(float piecesPerSecond, float linesPerMinute)
+    private void HandleSyncP1Values(float piecesPerSecond, float linesPerMinute)
     {
         p1_score_UI.text = PvPLineController.P1_roundWon.ToString();
         p1_piecesPlaced_UI.text = Player1_TetrisBlock.numberOfBlocksPlaced.ToString();
@@ -103,8 +120,7 @@ public class ResultScreen : MonoBehaviourPunCallbacks
         p1_activeSkillUsed_UI.text = Player1_TetrisBlock.numberOfActiveSkillUsed.ToString();
     }
 
-    [PunRPC]
-    private void SyncP2Values(float piecesPerSecond, float linesPerMinute)
+    private void HandleSyncP2Values(float piecesPerSecond, float linesPerMinute)
     {
         p2_score_UI.text = PvPLineController.P2_roundWon.ToString();
         p2_piecesPlaced_UI.text = Player2_TetrisBlock.numberOfBlocksPlaced.ToString();
@@ -116,45 +132,24 @@ public class ResultScreen : MonoBehaviourPunCallbacks
 
     public void ReturnToLobby()
     {
-        //if (PhotonNetwork.IsMasterClient)
-        //{
-        //    PhotonNetwork.DestroyAll();
-        //}
-
-        StartCoroutine(LeaveRoomAndLoadLobby());
+        StartCoroutine(LeaveAndLoadLobby());
     }
 
-    private IEnumerator LeaveRoomAndLoadLobby()
+    private IEnumerator LeaveAndLoadLobby()
     {
-        PhotonNetwork.AutomaticallySyncScene = true;
-
-        if (PhotonNetwork.InRoom)
+        if (OnlineManager.Instance != null && OnlineManager.Instance.IsConnected)
         {
-            Debug.Log("Leaving room.");
-            PhotonNetwork.LeaveRoom();
-            while (PhotonNetwork.InRoom) yield return null; // Wait until leaving the room is complete
+            Debug.Log("세션 연결을 종료합니다.");
+            OnlineManager.Instance.Disconnect();
+            while (OnlineManager.Instance.IsConnected) yield return null; // 연결이 끊길 때까지 대기
         }
 
-        if (PhotonNetwork.InLobby)
-        {
-            Debug.Log("Leaving lobby.");
-            PhotonNetwork.LeaveLobby();
-            while (PhotonNetwork.InLobby) yield return null; // Wait until leaving the lobby is complete
-        }
-
-        Debug.Log("Disconnecting.");
-        PhotonNetwork.Disconnect();
-        while (PhotonNetwork.IsConnected) yield return null; // Wait until disconnecting is complete
-
-        PhotonNetwork.LoadLevel("OnlineLobby");
+        SceneManager.LoadScene("OnlineLobby");
     }
 
-    public override void OnDisconnected(DisconnectCause cause)
+    private void HandleDisconnected()
     {
-        base.OnDisconnected(cause);
-        // Handle disconnection, maybe return to the main menu or handle state clean up
-        Debug.Log("Disconnected from Photon. Cause: " + cause);
+        Debug.Log("Fusion 세션 연결이 종료되었습니다.");
         SceneManager.LoadScene("MainMenu");
     }
-
 }

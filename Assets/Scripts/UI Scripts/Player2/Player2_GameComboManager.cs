@@ -1,4 +1,3 @@
-using Photon.Pun;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -11,9 +10,11 @@ public class Player2_GameComboManager : MonoBehaviour
     private TextMeshProUGUI comboText;
     Player2_TetrisBlock game_TetrisBlock;
 
+    private bool IsConnected => OnlineManager.Instance != null && OnlineManager.Instance.IsConnected;
+
     private void Awake()
     {
-        if (PhotonNetwork.IsConnected) online_comboText = GetComponent<TextMeshPro>();
+        if (IsConnected) online_comboText = GetComponent<TextMeshPro>();
         else comboText = GetComponent<TextMeshProUGUI>();
         game_TetrisBlock = FindAnyObjectByType<Player2_TetrisBlock>();
 
@@ -24,7 +25,7 @@ public class Player2_GameComboManager : MonoBehaviour
     {
         Initialize();
         Player2_TetrisBlock.OnUpdateComboFunctionCalled += TriggerComboUpdate;
-        if (PhotonNetwork.IsConnected) online_comboText.alpha = 0;
+        if (IsConnected) online_comboText.alpha = 0;
         //else comboText.alpha = 0;
     }
 
@@ -46,11 +47,11 @@ public class Player2_GameComboManager : MonoBehaviour
 
         Player2_TetrisBlock.OnUpdateComboFunctionCalled += TriggerComboUpdate;
         online_comboText.alpha = 0;
-    
+
     }
     private void TriggerComboUpdate()
     {
-        if (Player2_TetrisBlock.comboCounter > 0 && PhotonNetwork.IsConnected) StartCoroutine(Online_UpdateComboNumber());
+        if (Player2_TetrisBlock.comboCounter > 0 && IsConnected) StartCoroutine(Online_UpdateComboNumber());
         else if (Player2_TetrisBlock.comboCounter > 0) StartCoroutine(UpdateComboNumber());
     }
     IEnumerator Online_UpdateComboNumber()

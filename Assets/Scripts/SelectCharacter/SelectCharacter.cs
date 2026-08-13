@@ -1,6 +1,4 @@
 using EasyTransition;
-using Photon.Pun;
-using Photon.Realtime;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -9,7 +7,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-public class SelectCharacter : MonoBehaviourPunCallbacks
+public class SelectCharacter : MonoBehaviour
 {
     #region before
     //private TextMeshPro Player1Character;
@@ -58,7 +56,7 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
                                              };
     #endregion
     private bool OpenInfo = false;
-    
+
 
     #region playerImages
     [SerializeField] private Sprite[] characterNameImages;
@@ -93,13 +91,46 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
     #endregion info UI
 
     public TransitionSettings transition;
+
+    private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+
     void Start()
     {
-        if (!PhotonNetwork.IsMasterClient && !hasSelectedChar) photonView.RPC("StartCharacterSelect_RPC", RpcTarget.All);
+        if (OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient && !hasSelectedChar)
+            Session?.RPC_SelectChar_Start();
     }
 
-    [PunRPC]
-    void StartCharacterSelect_RPC()
+    private void OnEnable()
+    {
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnDisconnectedEvent += HandleDisconnected;
+
+        if (Session == null) return;
+
+        Session.OnSelectCharStartRequested += HandleStartCharacterSelectRequested;
+        Session.OnSelectCharPlayer1Selected += HandlePlayer1Selected;
+        Session.OnSelectCharPlayer2Selected += HandlePlayer2Selected;
+        Session.OnSelectCharPlayer1NameChanged += HandlePlayer1NameChange;
+        Session.OnSelectCharPlayer2NameChanged += HandlePlayer2NameChange;
+        Session.OnSelectCharPlayer1ToReady += HandlePlayer1ToReady;
+        Session.OnSelectCharPlayer2ToReady += HandlePlayer2ToReady;
+    }
+
+    private void OnDisable()
+    {
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnDisconnectedEvent -= HandleDisconnected;
+
+        if (Session == null) return;
+
+        Session.OnSelectCharStartRequested -= HandleStartCharacterSelectRequested;
+        Session.OnSelectCharPlayer1Selected -= HandlePlayer1Selected;
+        Session.OnSelectCharPlayer2Selected -= HandlePlayer2Selected;
+        Session.OnSelectCharPlayer1NameChanged -= HandlePlayer1NameChange;
+        Session.OnSelectCharPlayer2NameChanged -= HandlePlayer2NameChange;
+        Session.OnSelectCharPlayer1ToReady -= HandlePlayer1ToReady;
+        Session.OnSelectCharPlayer2ToReady -= HandlePlayer2ToReady;
+    }
+
+    void HandleStartCharacterSelectRequested()
     {
         Invoke(nameof(StartCharacterSelect), 2f);
     }
@@ -122,16 +153,18 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
 
     void OnButtonClicked(int buttonIndex)
     {
-        if (PhotonNetwork.IsMasterClient && !sceneMove)
+        if (OnlineManager.Instance == null) return;
+
+        if (OnlineManager.Instance.IsMasterClient && !sceneMove)
         {
-            photonView.RPC("Player1Selected", RpcTarget.All, buttonIndex);
-            photonView.RPC("Player1NameChange", RpcTarget.All, buttonIndex);
+            Session?.RPC_SelectChar_Player1Selected(buttonIndex);
+            Session?.RPC_SelectChar_Player1NameChange(buttonIndex);
             Player1Info(buttonIndex);
         }
-        else if (!PhotonNetwork.IsMasterClient && !sceneMove)
+        else if (!OnlineManager.Instance.IsMasterClient && !sceneMove)
         {
-            photonView.RPC("Player2Selected", RpcTarget.All, buttonIndex);
-            photonView.RPC("Player2NameChange", RpcTarget.All, buttonIndex);
+            Session?.RPC_SelectChar_Player2Selected(buttonIndex);
+            Session?.RPC_SelectChar_Player2NameChange(buttonIndex);
             Player2Info(buttonIndex);
         }
     }
@@ -151,8 +184,7 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
         P2_info_passive.text = characterPassiveInfo[buttonIndex];
     }
 
-    [PunRPC]
-    void Player1Selected(int buttonIndex)
+    void HandlePlayer1Selected(int buttonIndex)
     {
         if (selectedP1 != -1)
         {
@@ -166,8 +198,7 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
         selectedP1 = buttonIndex;
     }
 
-    [PunRPC]
-    void Player2Selected(int buttonIndex)
+    void HandlePlayer2Selected(int buttonIndex)
     {
         if (selectedP2 != -1)
         {
@@ -181,15 +212,14 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
         selectedP2 = buttonIndex;
     }
 
-    [PunRPC]
-    void Player1NameChange(int buttonIndex)
+    void HandlePlayer1NameChange(int buttonIndex)
     {
         if (player1_ready)
         {
             player1Ready.SetActive(false);
             player1_ready = false;
 
-            if (PhotonNetwork.IsMasterClient)
+            if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
             {
                 if (player1_ready) readyButtonText.text = "Unready";
                 else readyButtonText.text = "Ready";
@@ -201,15 +231,14 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
         P1NameImage.sprite = characterNameImages[buttonIndex];
     }
 
-    [PunRPC]
-    void Player2NameChange(int buttonIndex)
+    void HandlePlayer2NameChange(int buttonIndex)
     {
         if (player2_ready)
         {
             player2Ready.SetActive(false);
             player2_ready = false;
 
-            if (!PhotonNetwork.IsMasterClient)
+            if (OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient)
             {
                 if (player1_ready) readyButtonText.text = "Unready";
                 else readyButtonText.text = "Ready";
@@ -224,7 +253,7 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
     {
         if (player1_ready && player2_ready && !isGameStartReady && !hasSelectedChar)
         {
-            startCoroutine = StartCoroutine(StartGameMatch());
+            startCoroutine = StartCoroutine(StartGameMatchCountdown());
         }
         else if ((!player1_ready || !player2_ready) && isGameStartReady)
         {
@@ -248,59 +277,59 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
             }
         }
 
-        if (PhotonNetwork.IsConnected)
+        if (OnlineManager.Instance != null && OnlineManager.Instance.IsConnected)
         {
-            if (Input.GetKey(KeyCode.Q))OpenInfo = true;   
+            if (Input.GetKey(KeyCode.Q)) OpenInfo = true;
             else OpenInfo = false;
 
-            if (PhotonNetwork.IsMasterClient) P1_infoUI.SetActive(OpenInfo);
-            if (!PhotonNetwork.IsMasterClient) P2_infoUI.SetActive(OpenInfo);
+            if (OnlineManager.Instance.IsMasterClient) P1_infoUI.SetActive(OpenInfo);
+            if (!OnlineManager.Instance.IsMasterClient) P2_infoUI.SetActive(OpenInfo);
         }
     }
 
     public void ExitMatch()
     {
-        PhotonNetwork.Disconnect();
+        OnlineManager.Instance?.Disconnect();
     }
 
-    public override void OnDisconnected(DisconnectCause cause)
+    void HandleDisconnected()
     {
-        // ��Ʈ��ũ�� ���� �� ȣ��Ǵ� �Լ�
-        Debug.Log(cause);
+        // 네트워크가 끊길 때 호출되는 함수
+        Debug.Log("Disconnected from Fusion session.");
     }
 
 
     public void readyButton()
     {
-        if (PhotonNetwork.IsMasterClient)
+        if (OnlineManager.Instance == null) return;
+
+        if (OnlineManager.Instance.IsMasterClient)
         {
             if (!player1_ready) readyButtonText.text = "Unready";
             else readyButtonText.text = "Ready";
-            photonView.RPC("Player1ToReady", RpcTarget.All);
+            Session?.RPC_SelectChar_Player1ToReady();
         }
-        else if (!PhotonNetwork.IsMasterClient)
+        else if (!OnlineManager.Instance.IsMasterClient)
         {
             if (!player2_ready) readyButtonText.text = "Unready";
             else readyButtonText.text = "Ready";
-            photonView.RPC("Player2ToReady", RpcTarget.All);
+            Session?.RPC_SelectChar_Player2ToReady();
         }
     }
 
-    [PunRPC]
-    void Player1ToReady()
+    void HandlePlayer1ToReady()
     {
         player1_ready = !player1_ready;
         player1Ready.SetActive(player1_ready);
     }
 
-    [PunRPC]
-    void Player2ToReady()
+    void HandlePlayer2ToReady()
     {
         player2_ready = !player2_ready;
         player2Ready.SetActive(player2_ready);
     }
 
-    private IEnumerator StartGameMatch()
+    private IEnumerator StartGameMatchCountdown()
     {
         isGameStartReady = true;
         CountDown.SetActive(true);
@@ -322,12 +351,13 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
         isGameStartReady = false;
     }
 
-    
+
     private void MovetoNextScene()
     {
-        PhotonNetwork.AutomaticallySyncScene = true;
+        // 참고: PhotonNetwork.AutomaticallySyncScene은 Fusion에서는 필요하지 않습니다.
+        // 이 프로젝트는 각 클라이언트가 SessionSync RPC로 씬 전환을 알리고
+        // 로컬에서 직접 씬을 로드하는 수동 방식을 사용합니다.
         TransitionManager.Instance().Transition("OnlineTetris", transition, 0);
-        //PhotonNetwork.LoadLevel("OnlineTetris");
         hasSelectedChar = true;
     }
 
@@ -349,14 +379,19 @@ public class SelectCharacter : MonoBehaviourPunCallbacks
             Debug.Log(Player2Character);
         }
 
-        if (PhotonNetwork.IsMasterClient)
+        if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
         {
-            PhotonNetwork.LocalPlayer.NickName = Player1Character;
+            OnlineManager.LocalSelectedCharacterName = Player1Character;
         }
-        else if (!PhotonNetwork.IsMasterClient)
+        else if (OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient)
         {
-            PhotonNetwork.LocalPlayer.NickName = Player2Character;
+            OnlineManager.LocalSelectedCharacterName = Player2Character;
         }
+
+        // 두 캐릭터 선택 결과를 모두에게 전파 -> 다음 씬의 StartGameMatch가 이 값을 구독해서 사용함
+        Session?.RPC_SetPlayer1Character(Player1Character);
+        Session?.RPC_SetPlayer2Character(Player2Character);
+
         MovetoNextScene();
     }
 }

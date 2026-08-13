@@ -1,6 +1,3 @@
-using Photon.Pun;
-using Photon.Pun.Demo.Cockpit;
-using Photon.Realtime;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -8,17 +5,17 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-public class Ghost : MonoBehaviourPun
+public class Ghost : MonoBehaviour
 {
     private PvPLineController pvpLineController;
     private TextMeshProUGUI passiveText;
 
     /// <summary>
-    /// ÇÃ·¹ÀÌ¾î 1ÀÌ ¸¶Áö¸·À¸·Î Áö¿î ÁÙÀÇ °¹¼ö
+    /// í”Œë ˆì´ì–´ 1ì´ ìƒëŒ€ë°©ì—ê²Œ ë³´ë‚¼ ì˜ˆì •ì¸ ì¤„ ìˆ˜
     /// </summary>
-    [SerializeField] private int player1NumberOfRows = 0; 
+    [SerializeField] private int player1NumberOfRows = 0;
     /// <summary>
-    /// ÇÃ·¹ÀÌ¾î 2°¡ ¸¶Áö¸·À¸·Î Áö¿î ÁÙÀÇ °¹¼ö
+    /// í”Œë ˆì´ì–´ 2ê°€ ìƒëŒ€ë°©ì—ê²Œ ë³´ë‚¼ ì˜ˆì •ì¸ ì¤„ ìˆ˜
     /// </summary>
     [SerializeField] private int player2NumberOfRows = 0;
 
@@ -28,6 +25,9 @@ public class Ghost : MonoBehaviourPun
     public GameCharacter gameCharacter;
     public Animator animator_p1;
     public Animator animator_p2;
+
+    private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+
     private void Awake()
     {
         gameCharacter.player2_currentSkillGauge = 0f;
@@ -35,7 +35,7 @@ public class Ghost : MonoBehaviourPun
 
         SceneManager.sceneLoaded += OnSceneLoaded;
 
-        Debug.Log("P1:" +  gameCharacter.player1_currentSkillGauge);
+        Debug.Log("P1:" + gameCharacter.player1_currentSkillGauge);
         Debug.Log("P2:" + gameCharacter.player2_currentSkillGauge);
     }
     void Start()
@@ -46,6 +46,34 @@ public class Ghost : MonoBehaviourPun
 
         Player1_TetrisBlock.OnSendGarbageLinesToOpponent += SetNumberOfLinesForP1;
         Player2_TetrisBlock.OnSendGarbageLinesToOpponent += SetNumberOfLinesForP2;
+    }
+
+    private void OnEnable()
+    {
+        if (Session == null) return;
+
+        Session.OnGhostSetBoolAsTrueP1 += HandleSetBoolAsTrueP1;
+        Session.OnGhostSetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
+        Session.OnGhostSetNumberOfLinesP1 += HandleSetNumberOfLinesP1;
+        Session.OnGhostSetNumberOfLinesP2 += HandleSetNumberOfLinesP2;
+        Session.OnGhostAddRowToPlayer1 += HandleAddRowToPlayer1;
+        Session.OnGhostAddRowToPlayer2 += HandleAddRowToPlayer2;
+        Session.OnGhostUseSkillOnPlayer1 += HandleUseSkillOnPlayer1;
+        Session.OnGhostUseSkillOnPlayer2 += HandleUseSkillOnPlayer2;
+    }
+
+    private void OnDisable()
+    {
+        if (Session == null) return;
+
+        Session.OnGhostSetBoolAsTrueP1 -= HandleSetBoolAsTrueP1;
+        Session.OnGhostSetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
+        Session.OnGhostSetNumberOfLinesP1 -= HandleSetNumberOfLinesP1;
+        Session.OnGhostSetNumberOfLinesP2 -= HandleSetNumberOfLinesP2;
+        Session.OnGhostAddRowToPlayer1 -= HandleAddRowToPlayer1;
+        Session.OnGhostAddRowToPlayer2 -= HandleAddRowToPlayer2;
+        Session.OnGhostUseSkillOnPlayer1 -= HandleUseSkillOnPlayer1;
+        Session.OnGhostUseSkillOnPlayer2 -= HandleUseSkillOnPlayer2;
     }
 
     private void OnDestroy()
@@ -67,44 +95,43 @@ public class Ghost : MonoBehaviourPun
 
     private void Initialize()
     {
-        
-        if (PhotonNetwork.IsMasterClient)
+        if (OnlineManager.Instance == null) return;
+
+        if (OnlineManager.Instance.IsMasterClient)
         {
-            if (PhotonNetwork.LocalPlayer.NickName == "Ghost")
+            if (OnlineManager.LocalSelectedCharacterName == "Ghost")
             {
                 gameCharacter.player1_maxSkillGauge = 6.0f;
                 gameCharacter.player1_currentSkillGauge = 0f;
                 gameCharacter.player1_skill_6 = true;
-                photonView.RPC("SetBoolAsTrue_P1", RpcTarget.Others);
+                Session?.RPC_Ghost_SetBoolAsTrueP1();
             }
         }
-        else if (!PhotonNetwork.IsMasterClient)
+        else if (!OnlineManager.Instance.IsMasterClient)
         {
-            if (PhotonNetwork.LocalPlayer.NickName == "Ghost")
+            if (OnlineManager.LocalSelectedCharacterName == "Ghost")
             {
                 gameCharacter.player2_maxSkillGauge = 6.0f;
                 gameCharacter.player2_currentSkillGauge = 0f;
                 gameCharacter.player2_skill_6 = true;
-                photonView.RPC("SetBoolAsTrue_P2", RpcTarget.MasterClient);
+                Session?.RPC_Ghost_SetBoolAsTrueP2();
             }
         }
         else enabled = false;
 
         pvpLineController = FindAnyObjectByType<PvPLineController>();
     }
-    
-    [PunRPC]
-    void SetBoolAsTrue_P1()
+
+    void HandleSetBoolAsTrueP1()
     {
         gameCharacter.player1_skill_4 = false;
         gameCharacter.player1_skill_6 = true;
         gameCharacter.player1_maxSkillGauge = 6.0f;
         gameCharacter.player1_currentSkillGauge = 0f;
     }
-    [PunRPC]
-    void SetBoolAsTrue_P2()
+    void HandleSetBoolAsTrueP2()
     {
-        gameCharacter.player2_skill_4 = false; 
+        gameCharacter.player2_skill_4 = false;
         gameCharacter.player2_skill_6 = true;
         gameCharacter.player2_maxSkillGauge = 6.0f;
         gameCharacter.player2_currentSkillGauge = 0f;
@@ -118,20 +145,22 @@ public class Ghost : MonoBehaviourPun
 
     private void Ghost_PassiveAbility()
     {
+        if (OnlineManager.Instance == null) return;
+
         if (player1NumberOfRows == player2NumberOfRows && (player1NumberOfRows > 0 && player2NumberOfRows > 0))
         {
-            if (PhotonNetwork.IsMasterClient && !player1_hasUsedPassive)
+            if (OnlineManager.Instance.IsMasterClient && !player1_hasUsedPassive)
             {
-                if (PhotonNetwork.LocalPlayer.NickName == "Ghost")
+                if (OnlineManager.LocalSelectedCharacterName == "Ghost")
                 {
-                    photonView.RPC("AddRowToPlayer2", RpcTarget.All);
+                    Session?.RPC_Ghost_AddRowToPlayer2();
                 }
             }
-            else if (!PhotonNetwork.IsMasterClient && !player2_hasUsedPassive)
+            else if (!OnlineManager.Instance.IsMasterClient && !player2_hasUsedPassive)
             {
-                if (PhotonNetwork.LocalPlayer.NickName == "Ghost")
+                if (OnlineManager.LocalSelectedCharacterName == "Ghost")
                 {
-                    photonView.RPC("AddRowToPlayer1", RpcTarget.All);
+                    Session?.RPC_Ghost_AddRowToPlayer1();
                 }
             }
         }
@@ -140,11 +169,13 @@ public class Ghost : MonoBehaviourPun
 
     private void Ghost_ActiveAbility()
     {
+        if (OnlineManager.Instance == null) return;
+
         if (Input.GetKeyDown(KeyCode.A))
         {
-            if (PhotonNetwork.IsMasterClient)
+            if (OnlineManager.Instance.IsMasterClient)
             {
-                if (PhotonNetwork.LocalPlayer.NickName == "Ghost")
+                if (OnlineManager.LocalSelectedCharacterName == "Ghost")
                 {
                     if ((int)gameCharacter.player1_currentSkillGauge < (int)gameCharacter.player1_maxSkillGauge)
                     {
@@ -159,14 +190,16 @@ public class Ghost : MonoBehaviourPun
                     else
                     {
                         Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
-                        photonView.RPC("UseSkillOnPlayer2", RpcTarget.AllBuffered, player2NumberOfRows);
+                        // ì›ë³¸ì€ RpcTarget.AllBuffered(ëŠ¦ê²Œ í•©ë¥˜í•˜ëŠ” í´ë¼ì´ì–¸íŠ¸ì—ê²Œë„ ì¬ì „ì†¡)ì˜€ìœ¼ë‚˜,
+                        // ì´ ê²Œì„ì€ ë¼ìš´ë“œ ì¤‘ ì¬ì ‘ì†/ëŠ¦ì€ í•©ë¥˜ë¥¼ ì§€ì›í•˜ì§€ ì•Šìœ¼ë¯€ë¡œ ì¼ë°˜ All ë¸Œë¡œë“œìºìŠ¤íŠ¸ë¡œ ë‹¨ìˆœí™”í•¨
+                        Session?.RPC_Ghost_UseSkillOnPlayer2(player2NumberOfRows);
                         animator_p1.SetTrigger("Attack");
                     }
-                } 
+                }
             }
-            else if (!PhotonNetwork.IsMasterClient)
+            else if (!OnlineManager.Instance.IsMasterClient)
             {
-                if (PhotonNetwork.LocalPlayer.NickName == "Ghost")
+                if (OnlineManager.LocalSelectedCharacterName == "Ghost")
                 {
                     if (gameCharacter.player2_currentSkillGauge < gameCharacter.player2_maxSkillGauge)
                     {
@@ -179,69 +212,63 @@ public class Ghost : MonoBehaviourPun
                     else
                     {
                         Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
-                        photonView.RPC("UseSkillOnPlayer1", RpcTarget.AllBuffered, player1NumberOfRows);
+                        Session?.RPC_Ghost_UseSkillOnPlayer1(player1NumberOfRows);
                         animator_p2.SetTrigger("Attack");
                     }
-                }       
+                }
             }
         }
     }
 
     #region player 1
     /// <summary>
-    /// ÇÃ·¹ÀÌ¾î 1ÀÌ ¸¶Áö¸·À¸·Î Áö¿î ÁÙÀÇ °¹¼ö¸¦ ¼³Á¤ÇÏ´Â ÇÔ¼ö
+    /// í”Œë ˆì´ì–´ 1ì´ ìƒëŒ€ë°©ì—ê²Œ ë³´ë‚¼ ì˜ˆì •ì¸ ì¤„ ìˆ˜ë¥¼ ì„¤ì •í•˜ëŠ” í•¨ìˆ˜
     /// </summary>
     /// <param name="rows"></param>
     /// <param name="player"></param>
     void SetNumberOfLinesForP1(int rows, string player)
     {
-        photonView.RPC("SetNumberOfLines_P1", RpcTarget.All, rows);
+        Session?.RPC_Ghost_SetNumberOfLinesP1(rows);
         player2_hasUsedPassive = false;
     }
-    [PunRPC]
-    void SetNumberOfLines_P1(int rows)
+    void HandleSetNumberOfLinesP1(int rows)
     {
         player1NumberOfRows = rows;
     }
 
-    [PunRPC]
-    void AddRowToPlayer1()
+    void HandleAddRowToPlayer1()
     {
         pvpLineController.rowsToAddPlayer1 += 1;
         player1_hasUsedPassive = true;
         player1NumberOfRows = 0;
         player2NumberOfRows = 0;
     }
-    [PunRPC]
-    void UseSkillOnPlayer2(int rows)
+    void HandleUseSkillOnPlayer2(int rows)
     {
         pvpLineController.rowsToAddPlayer2 += rows;
         gameCharacter.player1_currentSkillGauge = 0f;
 
         if (gameCharacter.player1_skill_4) gameCharacter.player1_skillGauge_4.fillAmount = 0;
         else if (gameCharacter.player1_skill_6) gameCharacter.player1_skillGauge_6.fillAmount = 0;
-
     }
     #endregion
 
     #region player 2
     /// <summary>
-    /// ÇÃ·¹ÀÌ¾î 2°¡ ¸¶Áö¸·À¸·Î Áö¿î ÁÙÀÇ °¹¼ö¸¦ ¼³Á¤ÇÏ´Â ÇÔ¼ö
+    /// í”Œë ˆì´ì–´ 2ê°€ ìƒëŒ€ë°©ì—ê²Œ ë³´ë‚¼ ì˜ˆì •ì¸ ì¤„ ìˆ˜ë¥¼ ì„¤ì •í•˜ëŠ” í•¨ìˆ˜
     /// </summary>
     /// <param name="rows"></param>
     /// <param name="player"></param>
     void SetNumberOfLinesForP2(int rows, string player)
     {
-        photonView.RPC("SetNumberOfLines_P2", RpcTarget.All, rows);
+        Session?.RPC_Ghost_SetNumberOfLinesP2(rows);
     }
-    [PunRPC]
-    void SetNumberOfLines_P2(int rows)
+    void HandleSetNumberOfLinesP2(int rows)
     {
         player2NumberOfRows = rows;
         player1_hasUsedPassive = false;
     }
-    [PunRPC]
-    void AddRowToPlayer2()
+    void HandleAddRowToPlayer2()
     {
         pvpLineController.rowsToAddPlayer2 += 1;
         player2_hasUsedPassive = false;
@@ -249,8 +276,7 @@ public class Ghost : MonoBehaviourPun
         player2NumberOfRows = 0;
     }
 
-    [PunRPC]
-    void UseSkillOnPlayer1(int rows)
+    void HandleUseSkillOnPlayer1(int rows)
     {
         pvpLineController.rowsToAddPlayer1 += rows;
         gameCharacter.player2_currentSkillGauge = 0f;
@@ -258,17 +284,4 @@ public class Ghost : MonoBehaviourPun
         else if (gameCharacter.player2_skill_6) gameCharacter.player2_skillGauge_6.fillAmount = 0;
     }
     #endregion
-
-    //#region inheritance
-    //[PunRPC]
-    //protected override void UpdateGaugePlayer1(float gauge)
-    //{
-    //    base.UpdateGaugePlayer1(gauge);
-    //}
-    //[PunRPC]
-    //protected override void UpdateGaugePlayer2(float gauge)
-    //{
-    //    base.UpdateGaugePlayer2(gauge);
-    //}
-    //#endregion
 }

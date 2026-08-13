@@ -1,16 +1,10 @@
 using EasyTransition;
-using Photon.Pun;
-//using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Xml.Serialization;
-//using UnityEditor.Experimental.GraphView;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-using static UnityEngine.GraphicsBuffer;
 
-public class PvPLineController : MonoBehaviourPun
+public class PvPLineController : MonoBehaviour
 {
     public GameObject garbageBlockPrefab;
     private Player1_GameComboManager player1_GameComboManager;
@@ -25,7 +19,7 @@ public class PvPLineController : MonoBehaviourPun
     private int maxNumberOfRowsAtOnce = 7;
     private int max = 17;
 
-    #region �̺�Ʈ �Լ�
+    #region 이벤트 함수
     public delegate void GarbageLinesAddedToPlayer1(int numberOfLines);
     public static event GarbageLinesAddedToPlayer1 OnGarbageLinesAddedToPlayer1;
 
@@ -33,7 +27,7 @@ public class PvPLineController : MonoBehaviourPun
     public static event GarbageLinesAddedToPlayer2 OnGarbageLinesAddedToPlayer2;
     #endregion
 
-    #region ���� ���� ����
+    #region 라운드 승리 정보
     public static int P1_roundWon = 0;
     public static int P2_roundWon = 0;
 
@@ -50,7 +44,7 @@ public class PvPLineController : MonoBehaviourPun
     public GameObject player2Canvas;
     #endregion
 
-    #region ���� ���� ����
+    #region 승리 연출 변수
     private Vector3 targetPosition;
     private Vector3 maskTargetPosition;
     private Vector3 target1Position = new Vector3(9, 5, -10);
@@ -77,6 +71,10 @@ public class PvPLineController : MonoBehaviourPun
     #endregion
 
     bool isEnding = false;
+
+    // OnlineManager가 아직 씬에 없거나(Session이 아직 스폰되지 않은 경우) 대비한 안전한 접근자
+    private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+
     private void Awake()
     {
 
@@ -85,6 +83,40 @@ public class PvPLineController : MonoBehaviourPun
     private void Start()
     {
         Initialize();
+    }
+
+    private void OnEnable()
+    {
+        if (Session == null)
+        {
+            Debug.LogWarning("[PvPLineController] SessionSync가 아직 준비되지 않았습니다. OnlineManager/SessionSync 스폰 순서를 확인하세요.");
+            return;
+        }
+
+        Session.OnGarbageLinePlusFromPlayer2 += HandleGarbageLinePlusFromPlayer2;
+        Session.OnGarbageLinePlusFromPlayer1 += HandleGarbageLinePlusFromPlayer1;
+        Session.OnPlayer1RowUp += HandlePlayer1RowUp;
+        Session.OnPlayer2RowUp += HandlePlayer2RowUp;
+        Session.OnPlayer1InputOnGrid += HandlePlayer1InputOnGrid;
+        Session.OnPlayer2InputOnGrid += HandlePlayer2InputOnGrid;
+        Session.OnP1UpdateTrashGauge += HandleP1UpdateTrashGauge;
+        Session.OnP2UpdateTrashGauge += HandleP2UpdateTrashGauge;
+        Session.OnShowResult += HandleShowResult;
+    }
+
+    private void OnDisable()
+    {
+        if (Session == null) return;
+
+        Session.OnGarbageLinePlusFromPlayer2 -= HandleGarbageLinePlusFromPlayer2;
+        Session.OnGarbageLinePlusFromPlayer1 -= HandleGarbageLinePlusFromPlayer1;
+        Session.OnPlayer1RowUp -= HandlePlayer1RowUp;
+        Session.OnPlayer2RowUp -= HandlePlayer2RowUp;
+        Session.OnPlayer1InputOnGrid -= HandlePlayer1InputOnGrid;
+        Session.OnPlayer2InputOnGrid -= HandlePlayer2InputOnGrid;
+        Session.OnP1UpdateTrashGauge -= HandleP1UpdateTrashGauge;
+        Session.OnP2UpdateTrashGauge -= HandleP2UpdateTrashGauge;
+        Session.OnShowResult -= HandleShowResult;
     }
 
     private void OnDestroy()
@@ -104,7 +136,6 @@ public class PvPLineController : MonoBehaviourPun
 
     void Initialize()
     {
-        //StartCoroutine(Initialize(1f));
         Player1_TetrisBlock.OnSendGarbageLinesToOpponent += Player2_AddGarbageLinesFromOpponent;
         Player2_TetrisBlock.OnSendGarbageLinesToOpponent += Player1_AddGarbageLinesFromOpponent;
 
@@ -118,40 +149,18 @@ public class PvPLineController : MonoBehaviourPun
         Player2_TetrisBlock.OnGameOver += ShowResult_P1Win;
     }
 
-    IEnumerator Initialize(float waitTime)
-    {
-        yield return new WaitForSeconds(waitTime);
-
-        if (PhotonNetwork.IsMasterClient)
-        {
-            P1_trash_gauge = GameObject.FindGameObjectWithTag("P1_Trash_Gauge").GetComponent<Slider>();
-            PhotonView player1PhotonView = P1_trash_gauge.GetComponent<PhotonView>();
-            Player1SDAnim[player1Index].SetTrigger("Damage");
-            //photonView.RPC("SetP1TrashGauge", RpcTarget.All, player1PhotonView.ViewID);
-        }
-
-        if (!PhotonNetwork.IsMasterClient)
-        {
-            P2_trash_gauge = GameObject.FindGameObjectWithTag("P2_Trash_Gauge").GetComponent<Slider>();
-            PhotonView player2PhotonView = P2_trash_gauge.GetComponent<PhotonView>();
-            Player2SDAnim[player2Index].SetTrigger("Damage");
-           // photonView.RPC("SetP2TrashGauge", RpcTarget.All, player2PhotonView.ViewID);
-        }
-
-        //resultScreen = GameObject.FindWithTag("GameOverScreen");
-    }
     #region trash gauge logic
 
     void Player1_AddGarbageLinesFromOpponent(int rows, string player)
     {
         int totalRows = CalculateTotalRows(rows, Player2_TetrisBlock.comboCounter);
-        photonView.RPC("GarbageLinePlus_FromPlayer2", RpcTarget.All, totalRows);
+        Session?.RPC_GarbageLinePlusFromPlayer2(totalRows);
     }
 
     void Player2_AddGarbageLinesFromOpponent(int rows, string player)
     {
         int totalRows = CalculateTotalRows(rows, Player1_TetrisBlock.comboCounter);
-        photonView.RPC("GarbageLinePlus_FromPlayer1", RpcTarget.All, totalRows);
+        Session?.RPC_GarbageLinePlusFromPlayer1(totalRows);
     }
 
     int CalculateTotalRows(int rows, int combo)
@@ -178,8 +187,7 @@ public class PvPLineController : MonoBehaviourPun
         return rowsToAdd;
     }
 
-    [PunRPC]
-    void GarbageLinePlus_FromPlayer2(int rows)
+    void HandleGarbageLinePlusFromPlayer2(int rows)
     {
         if (rowsToAddPlayer1 + rows < max) rowsToAddPlayer1 += rows;
         else rowsToAddPlayer1 = max;
@@ -187,8 +195,7 @@ public class PvPLineController : MonoBehaviourPun
         P1_UpdateTrashGauge(rowsToAddPlayer1, " ");
     }
 
-    [PunRPC]
-    void GarbageLinePlus_FromPlayer1(int rows)
+    void HandleGarbageLinePlusFromPlayer1(int rows)
     {
         if (rowsToAddPlayer2 + rows < max) rowsToAddPlayer2 += rows;
         else rowsToAddPlayer2 = max;
@@ -202,7 +209,7 @@ public class PvPLineController : MonoBehaviourPun
         {
             if (rowsToAddPlayer1 > maxNumberOfRowsAtOnce)
             {
-                photonView.RPC("Player1_RowUp", RpcTarget.All, maxNumberOfRowsAtOnce);
+                Session?.RPC_Player1RowUp(maxNumberOfRowsAtOnce);
                 Player1_InsertGarbageLines(maxNumberOfRowsAtOnce);
                 numberOfRowsLastSentByPlayer1 = maxNumberOfRowsAtOnce;
                 rowsToAddPlayer1 -= maxNumberOfRowsAtOnce;
@@ -210,7 +217,7 @@ public class PvPLineController : MonoBehaviourPun
             }
             else
             {
-                photonView.RPC("Player1_RowUp", RpcTarget.All, rowsToAddPlayer1);
+                Session?.RPC_Player1RowUp(rowsToAddPlayer1);
                 Player1_InsertGarbageLines(rowsToAddPlayer1);
                 numberOfRowsLastSentByPlayer1 = rowsToAddPlayer1;
 
@@ -218,7 +225,7 @@ public class PvPLineController : MonoBehaviourPun
                 rowsToAddPlayer1 = 0;
             }
 
-            photonView.RPC("P1_UpdateTrashGauge_RPC", RpcTarget.All, rowsToAddPlayer1);
+            Session?.RPC_P1UpdateTrashGauge(rowsToAddPlayer1);
         }
     }
     void Player2_CheckAndAddGarbageLines()
@@ -227,16 +234,15 @@ public class PvPLineController : MonoBehaviourPun
         {
             if (rowsToAddPlayer2 > maxNumberOfRowsAtOnce)
             {
-                photonView.RPC("Player2_RowUp", RpcTarget.All, maxNumberOfRowsAtOnce);
+                Session?.RPC_Player2RowUp(maxNumberOfRowsAtOnce);
                 Player2_InsertGarbageLines(maxNumberOfRowsAtOnce);
                 numberOfRowsLastSentByPlayer1 = maxNumberOfRowsAtOnce;
                 rowsToAddPlayer2 -= maxNumberOfRowsAtOnce;
                 OnGarbageLinesAddedToPlayer2?.Invoke(maxNumberOfRowsAtOnce);
-
             }
             else
             {
-                photonView.RPC("Player2_RowUp", RpcTarget.All, rowsToAddPlayer2);
+                Session?.RPC_Player2RowUp(rowsToAddPlayer2);
                 Player2_InsertGarbageLines(rowsToAddPlayer2);
                 numberOfRowsLastSentByPlayer1 = rowsToAddPlayer2;
 
@@ -244,14 +250,13 @@ public class PvPLineController : MonoBehaviourPun
                 rowsToAddPlayer2 = 0;
             }
 
-            photonView.RPC("P2_UpdateTrashGauge_RPC", RpcTarget.All, rowsToAddPlayer2);
+            Session?.RPC_P2UpdateTrashGauge(rowsToAddPlayer2);
         }
     }
 
-    [PunRPC]
-    void Player1_RowUp(int rows)
+    void HandlePlayer1RowUp(int rows)
     {
-        for (int  i = 0; i < rows; ++i)
+        for (int i = 0; i < rows; ++i)
         {
             for (int y = Player1_TetrisBlock.height; y >= Player1_TetrisBlock.bottomHeight; --y)
             {
@@ -268,8 +273,7 @@ public class PvPLineController : MonoBehaviourPun
         }
     }
 
-    [PunRPC]
-    void Player2_RowUp(int rows)
+    void HandlePlayer2RowUp(int rows)
     {
         for (int i = 0; i < rows; ++i)
         {
@@ -283,7 +287,6 @@ public class PvPLineController : MonoBehaviourPun
                         Player2_TetrisBlock.grid_2[x, y] = null;
                     }
                 }
-
         }
     }
 
@@ -299,16 +302,15 @@ public class PvPLineController : MonoBehaviourPun
 
             for (int x = Player1_TetrisBlock.leftMostXAxis; x <= Player1_TetrisBlock.width; ++x)
             {
-                if (x != emptyXAxis && (PhotonNetwork.IsConnected && PhotonNetwork.InRoom))
+                if (x != emptyXAxis && OnlineManager.Instance != null && OnlineManager.Instance.IsConnected)
                 {
-                    photonView.RPC("Player1InputOnGrid", RpcTarget.All, x, y);
+                    Session?.RPC_Player1InputOnGrid(x, y);
                 }
             }
         }
     }
 
-    [PunRPC]
-    void Player1InputOnGrid(int x, int y)
+    void HandlePlayer1InputOnGrid(int x, int y)
     {
         GameObject garbageBlock = Instantiate(garbageBlockPrefab, new Vector3(x, y, 0), Quaternion.identity);
         Player1_TetrisBlock.grid_1[x, y] = garbageBlock.transform;
@@ -316,7 +318,7 @@ public class PvPLineController : MonoBehaviourPun
 
     void Player2_InsertGarbageLines(int rows)
     {
-       int emptyXAxis = Random.Range(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width);
+        int emptyXAxis = Random.Range(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width);
         float randomChance;
 
         for (int y = Player2_TetrisBlock.bottomHeight; y < Player2_TetrisBlock.bottomHeight + rows; ++y)
@@ -324,14 +326,13 @@ public class PvPLineController : MonoBehaviourPun
             randomChance = Random.Range(0f, 1f);
             if (randomChance > 0.7f) emptyXAxis = Random.Range(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width);
 
-            for (int x = Player2_TetrisBlock.leftMostXAxis; x <= Player2_TetrisBlock.width; ++x) 
-                if (x != emptyXAxis && (PhotonNetwork.IsConnected && PhotonNetwork.InRoom)) 
-                    photonView.RPC("Player2InputOnGrid", RpcTarget.All, x, y);
-        } 
+            for (int x = Player2_TetrisBlock.leftMostXAxis; x <= Player2_TetrisBlock.width; ++x)
+                if (x != emptyXAxis && OnlineManager.Instance != null && OnlineManager.Instance.IsConnected)
+                    Session?.RPC_Player2InputOnGrid(x, y);
+        }
     }
 
-    [PunRPC]
-    void Player2InputOnGrid(int x, int y)
+    void HandlePlayer2InputOnGrid(int x, int y)
     {
         GameObject garbageBlock = Instantiate(garbageBlockPrefab, new Vector3(x, y, 0), Quaternion.identity);
         Player2_TetrisBlock.grid_2[x, y] = garbageBlock.transform;
@@ -343,48 +344,37 @@ public class PvPLineController : MonoBehaviourPun
 
     public void ShowReuslt_P2Win()
     {
-        photonView.RPC("ShowResult_RPC", RpcTarget.All, "P2");
+        Session?.RPC_ShowResult("P2");
     }
     public void ShowResult_P1Win()
     {
-        photonView.RPC("ShowResult_RPC", RpcTarget.All, "P1");
+        Session?.RPC_ShowResult("P1");
     }
-    
-    [PunRPC]
-    void ShowResult_RPC(string player)
+
+    void HandleShowResult(string player)
     {
         if (player == "P1") P1_roundWon = 1;
         else P2_roundWon = 1;
 
         player1Canvas.SetActive(false); player2Canvas.SetActive(false);
         CircleWipe.SetActive(true);
-        if (PhotonNetwork.IsMasterClient) PhotonNetwork.DestroyAll();
-        //DeleteAllGarbageBlock();
+
+        if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
+        {
+            // TODO: PhotonNetwork.DestroyAll()에 대응하는 Fusion API가 없습니다.
+            // 라운드 종료 시 스폰된 네트워크 오브젝트(테트로미노 조각 등)를 정리하려면
+            // 씬에 남아있는 NetworkObject들을 순회하며 Runner.Despawn()을 개별 호출해야 합니다.
+            // 예시:
+            // foreach (var no in FindObjectsByType<Fusion.NetworkObject>(FindObjectsSortMode.None))
+            //     OnlineManager.Instance.Runner.Despawn(no);
+            // 정리 대상(테트로미노 조각 vs 고정 배치 오브젝트)을 정확히 구분해서 구현해야 합니다.
+        }
+
         if (!isEnding) StartCoroutine(ZoomInToObject());
     }
 
     void DeleteAllGarbageBlock()
     {
-        //GameObject[] garbageObjects = GameObject.FindGameObjectsWithTag("Garbage");
-
-        //if (garbageObjects != null)
-        //{
-        //    foreach (GameObject garbageObject in garbageObjects)
-        //    {
-        //        Destroy(garbageObject);
-        //    }
-        //}
-
-        //GameObject[] muumyObjects = GameObject.FindGameObjectsWithTag("Unremoveable");
-
-        //if (muumyObjects != null)
-        //{
-        //    foreach (GameObject muumyObject in muumyObjects)
-        //    {
-        //        Destroy(muumyObject);
-        //    }
-        //}
-        
     }
 
     IEnumerator ZoomInToObject()
@@ -394,7 +384,6 @@ public class PvPLineController : MonoBehaviourPun
         if (P1_roundWon == 1)
         {
             targetPosition = target1Position;
-            //maskTargetPosition = target1Position; 2, 8
             maskTargetPosition = new Vector3(target1Position.x, target1Position.y + 8, target1Position.z);
 
             Player1SDAnim[player1Index].SetTrigger("Win");
@@ -402,7 +391,6 @@ public class PvPLineController : MonoBehaviourPun
         else
         {
             targetPosition = target2Position;
-            //maskTargetPosition = target2Position; -10, 10
             maskTargetPosition = new Vector3(target2Position.x - 6, target2Position.y + 10, target2Position.z);
             Player2SDAnim[player2Index].SetTrigger("Win");
         }
@@ -432,7 +420,6 @@ public class PvPLineController : MonoBehaviourPun
         elapsedTime = 0;
         while (elapsedTime < 1f)
         {
-            // ����ũ ũ�� ����
             circleMaskMaterial.SetFloat("_Cutoff", Mathf.Lerp(maskFinalSize, 0f, elapsedTime / duration));
 
             elapsedTime += Time.deltaTime;
@@ -445,7 +432,6 @@ public class PvPLineController : MonoBehaviourPun
 
     void LoadScreenTransition(string _sceneName)
     {
-        //TransitionManager.Instance().Transition(null, transition, 0);
         resultScreen.SetActive(true);
 
         Player1_TetrisBlock P1_TetrisBlock = FindAnyObjectByType<Player1_TetrisBlock>();
@@ -461,17 +447,14 @@ public class PvPLineController : MonoBehaviourPun
         }
 
         this.enabled = false;
-
-        //while (CircleWipe.activeSelf) CircleWipe.SetActive(false);
     }
 
     void P1_UpdateTrashGauge(int rows, string player)
     {
-        photonView.RPC("P1_UpdateTrashGauge_RPC", RpcTarget.All, rows);
+        Session?.RPC_P1UpdateTrashGauge(rows);
     }
 
-    [PunRPC]
-    void P1_UpdateTrashGauge_RPC(int rows)
+    void HandleP1UpdateTrashGauge(int rows)
     {
         rowsToAddPlayer1 = rows;
         P1_trash_gauge.value = Mathf.Clamp01((float)rowsToAddPlayer1 / max);
@@ -479,15 +462,13 @@ public class PvPLineController : MonoBehaviourPun
 
     void P2_UpdateTrashGauge(int rows, string player)
     {
-        photonView.RPC("P2_UpdateTrashGauge_RPC", RpcTarget.All, rows);
+        Session?.RPC_P2UpdateTrashGauge(rows);
     }
 
-    [PunRPC]
-    void P2_UpdateTrashGauge_RPC(int rows)
+    void HandleP2UpdateTrashGauge(int rows)
     {
         rowsToAddPlayer2 = rows;
         P2_trash_gauge.value = Mathf.Clamp01((float)rowsToAddPlayer2 / max);
-
     }
     #endregion
 }

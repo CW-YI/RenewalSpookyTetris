@@ -97,7 +97,8 @@ public class StartGameMatch : MonoBehaviour
     {
         if (OnlineManager.Instance != null && OnlineManager.Instance.IsConnected)
         {
-            CheckStartGame();
+            if (OnlineManager.IsLocalTestMode) StartLocalTest();
+            else CheckStartGame();
         }
     }
 
@@ -140,8 +141,7 @@ public class StartGameMatch : MonoBehaviour
         // PUN2 버전은 PhotonNetwork.LocalPlayer.NickName에 캐릭터 이름을 넣어뒀다가 그대로
         // 방송하는 방식이었습니다. Fusion에는 그런 자동 동기화 닉네임이 없어서,
         // OnlineManager.LocalSelectedCharacterName에 로컬에서 고른 캐릭터 이름을 담아두는
-        // 방식으로 바꿨습니다. SelectCharacter.cs를 다음 단계에서 옮길 때 이 값을 실제로
-        // 채워주는 부분을 연결하겠습니다.
+        // 방식으로 바꿨습니다.
         string localCharacterName = OnlineManager.LocalSelectedCharacterName;
 
         if (OnlineManager.Instance.IsMasterClient) OnlineManager.Instance.Session.RPC_SetPlayer1Character(localCharacterName);
@@ -149,6 +149,20 @@ public class StartGameMatch : MonoBehaviour
 
         VsStart.SetActive(true);
         Invoke(nameof(WaitForStart), 2f);
+    }
+
+    /// <summary>
+    /// 로컬 테스트 모드(GameMode.Single) 전용 경로입니다. 상대방이 없으니
+    /// RPC로 캐릭터를 주고받는 대신 양쪽 다 로컬에서 바로 세팅하고 바로 카운트다운을 시작합니다.
+    /// </summary>
+    private void StartLocalTest()
+    {
+        string localCharacterName = OnlineManager.LocalSelectedCharacterName;
+        FindCharacterIndex_Player1(localCharacterName);
+        FindCharacterIndex_Player2(localCharacterName);
+
+        VsStart.SetActive(true);
+        Invoke(nameof(CreateGrid), 2f);
     }
 
     void WaitForStart()
@@ -183,8 +197,18 @@ public class StartGameMatch : MonoBehaviour
         gameStarted = true;
 
         VsPlayer1object.SetActive(false); VsPlayer2object.SetActive(false);
-        if (OnlineManager.Instance.IsMasterClient) player1startGame.StartGame();
-        if (!OnlineManager.Instance.IsMasterClient) player2startGame.StartGame();
+
+        if (OnlineManager.IsLocalTestMode)
+        {
+            // 로컬 테스트에서는 상대가 없으니 양쪽 보드를 전부 이 클라이언트가 시작시킵니다.
+            player1startGame.StartGame();
+            player2startGame.StartGame();
+        }
+        else
+        {
+            if (OnlineManager.Instance.IsMasterClient) player1startGame.StartGame();
+            if (!OnlineManager.Instance.IsMasterClient) player2startGame.StartGame();
+        }
     }
 
     private void Update()

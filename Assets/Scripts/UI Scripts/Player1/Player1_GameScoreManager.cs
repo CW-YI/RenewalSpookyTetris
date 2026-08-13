@@ -1,10 +1,9 @@
-using Photon.Pun;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
-public class Player1_GameScoreManager : MonoBehaviourPun
+public class Player1_GameScoreManager : MonoBehaviour
 {
     private TextMeshPro online_scoreText;
     private TextMeshProUGUI scoreText;
@@ -13,23 +12,25 @@ public class Player1_GameScoreManager : MonoBehaviourPun
     private int comboIncreaseScore = 0;
     private bool isFallTimeIncreased = false;
 
+    private bool IsConnected => OnlineManager.Instance != null && OnlineManager.Instance.IsConnected;
+
     private void Awake()
     {
-        if (PhotonNetwork.IsConnected) online_scoreText = GetComponent<TextMeshPro>();
+        if (IsConnected) online_scoreText = GetComponent<TextMeshPro>();
         else scoreText = GetComponent<TextMeshProUGUI>();
     }
     void Start()
     {
         Player1_TetrisBlock.OnUpdateComboFunctionCalled += UpdateScore;
         Player1_TetrisBlock.OnUpdateComboFunctionCalled += DecreaseFallTime;
-        if (PhotonNetwork.IsConnected && online_scoreText != null) online_scoreText.text = "" + score;
+        if (IsConnected && online_scoreText != null) online_scoreText.text = "" + score;
         else if (scoreText != null) scoreText.text = "" + score;
     }
 
     private void UpdateScore()
     {
         score += 10 * Player1_TetrisBlock.comboCounter;
-        if (PhotonNetwork.IsConnected && online_scoreText != null) online_scoreText.text = "" + score;
+        if (IsConnected && online_scoreText != null) online_scoreText.text = "" + score;
         else if (scoreText != null) scoreText.text = "" + score;
     }
 

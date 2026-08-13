@@ -16,15 +16,27 @@ using UnityEngine;
 /// [에디터 설정 필요]
 /// 빈 GameObject에 NetworkObject + SessionSync 컴포넌트를 붙여 프리팹으로 만든 뒤,
 /// 아래 Session Sync Prefab 필드에 연결해주세요.
+///
+/// [로컬 테스트 모드]
+/// 상대방 없이 혼자 테스트하고 싶으면 Auto Start Local Test On Play를 체크한 뒤,
+/// 테스트하려는 씬(보통 실제 게임 씬)을 에디터에서 직접 열고 Play를 누르세요.
+/// Fusion의 GameMode.Single(오프라인, Photon 서버 연결 없음)로 세션을 시작하고,
+/// StartGameMatch가 상대방 캐릭터 동기화 없이 바로 양쪽 보드를 시작합니다.
 /// </summary>
 public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
 {
     public static OnlineManager Instance { get; private set; }
 
-    // 캐릭터 선택 씬(SelectCharacter.cs, 다음 단계에서 마이그레이션 예정)에서 로컬로 고른
-    // 캐릭터 이름을 임시로 담아두는 곳입니다. PUN2에서는 PhotonNetwork.LocalPlayer.NickName을
-    // 이 용도로 재사용했는데, Fusion에는 그런 자동 동기화 닉네임이 없어서 명시적으로 뒀습니다.
+    // 캐릭터 선택 씬(SelectCharacter.cs)에서 로컬로 고른 캐릭터 이름을 담아두는 곳입니다.
+    // PUN2에서는 PhotonNetwork.LocalPlayer.NickName을 이 용도로 재사용했는데, Fusion에는
+    // 그런 자동 동기화 닉네임이 없어서 명시적으로 뒀습니다.
     public static string LocalSelectedCharacterName = "Random";
+
+    [Header("로컬 테스트")]
+    [Tooltip("체크한 상태로 씬을 재생하면 매칭 과정 없이 바로 혼자 테스트 세션(GameMode.Single)을 시작합니다.")]
+    [SerializeField] private bool autoStartLocalTestOnPlay = false;
+
+    public static bool IsLocalTestMode { get; private set; }
 
     public NetworkRunner Runner { get; private set; }
 
@@ -53,6 +65,14 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
         DontDestroyOnLoad(gameObject);
     }
 
+    private void Start()
+    {
+        if (autoStartLocalTestOnPlay && (Runner == null || !Runner.IsRunning))
+        {
+            StartLocalTestSession();
+        }
+    }
+
     /// <summary>
     /// PUN2의 ConnectUsingSettings() + JoinLobby() + CreateRoom/JoinRoom/JoinRandomOrCreateRoom을
     /// 한 번의 호출로 대체합니다.
@@ -63,6 +83,8 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     /// </summary>
     public async void StartSharedSession(string sessionName, bool mustExist = false)
     {
+        IsLocalTestMode = false;
+
         if (Runner != null && Runner.IsRunning)
         {
             await Runner.Shutdown();
@@ -94,9 +116,47 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
         }
     }
 
+    /// <summary>
+    /// 매칭 없이 혼자 테스트할 때 쓰는 진입점입니다. Photon 서버에 연결하지 않는
+    /// Fusion GameMode.Single로 세션을 시작합니다. 이 모드에서는 스폰한 모든 오브젝트에
+    /// 대해 HasStateAuthority가 항상 true이기 때문에, 기존에 짜둔
+    /// "Object.HasStateAuthority면 움직인다" 같은 코드가 그대로 동작합니다.
+    /// </summary>
+    public async void StartLocalTestSession()
+    {
+        IsLocalTestMode = true;
+
+        if (Runner != null && Runner.IsRunning)
+        {
+            await Runner.Shutdown();
+        }
+
+        Runner = GetComponent<NetworkRunner>();
+        if (Runner == null) Runner = gameObject.AddComponent<NetworkRunner>();
+        Runner.ProvideInput = true;
+
+        var args = new StartGameArgs
+        {
+            GameMode = GameMode.Single,
+        };
+
+        var result = await Runner.StartGame(args);
+
+        if (result.Ok)
+        {
+            TrySpawnSessionSync();
+            OnConnectedToSession?.Invoke();
+        }
+        else
+        {
+            Debug.LogError($"[OnlineManager] 로컬 테스트 세션 시작 실패: {result.ShutdownReason}");
+        }
+    }
+
     private void TrySpawnSessionSync()
     {
-        if (Session != null || !IsMasterClient || Runner == null) return;
+        if (Session != null || Runner == null) return;
+        if (!IsLocalTestMode && !IsMasterClient) return; // Shared 모드에서는 마스터만 스폰
         var obj = Runner.Spawn(sessionSyncPrefab, Vector3.zero, Quaternion.identity);
         Session = obj.GetComponent<SessionSync>();
     }
@@ -109,23 +169,27 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         Session = null;
+        IsLocalTestMode = false;
     }
 
     public void CloseSession()
     {
-        if (Runner == null || !Runner.IsRunning) return;
+        if (Runner == null || !Runner.IsRunning || IsLocalTestMode) return;
         Runner.SessionInfo.IsOpen = false;
         Runner.SessionInfo.IsVisible = false;
     }
 
     public bool IsConnected => Runner != null && Runner.IsRunning;
-    public bool IsMasterClient => Runner != null && Runner.IsSharedModeMasterClient;
+
+    // Single(로컬 테스트) 모드에서는 "마스터"라는 개념이 의미가 없어서 항상 true로 취급합니다.
+    // (아래 CountDownToStartGame 등 일부 로직은 IsLocalTestMode를 따로 확인합니다.)
+    public bool IsMasterClient => IsLocalTestMode || (Runner != null && Runner.IsSharedModeMasterClient);
     public int ActivePlayerCount => Runner != null ? Runner.ActivePlayers.Count() : 0;
 
     #region INetworkRunnerCallbacks
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
-        TrySpawnSessionSync(); // 마스터 입장에서 늦게 스폰됐을 경우를 대비한 안전장치
+        TrySpawnSessionSync();
         OnPlayerJoinedSession?.Invoke(player);
     }
     public void OnPlayerLeft(NetworkRunner runner, PlayerRef player) => OnPlayerLeftSession?.Invoke(player);

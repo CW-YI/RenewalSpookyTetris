@@ -1,11 +1,10 @@
-using Photon.Pun;
-using System;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
-public class GameCharacter : MonoBehaviourPun
+
+public class GameCharacter : MonoBehaviour
 {
-    #region «√∑π¿ÃæÓ 1 Ω∫≈≥ ∞‘¿Ã¡ˆ ∞¸∑√ ∫Øºˆ 
+    #region ÌîåÎ†àÏù¥Ïñ¥ 1 Ïä§ÌÇ¨ Í≤åÏù¥ÏßÄ Í¥ÄÎ†® Î≥ÄÏàò
     public float player1_currentSkillGauge = 0f;
     public float player1_maxSkillGauge = 6f;
     protected float player1_base_skillGaugeIncrementRate = 0.1f;
@@ -25,7 +24,7 @@ public class GameCharacter : MonoBehaviourPun
 
     #endregion
 
-    #region «√∑π¿ÃæÓ 2 Ω∫≈≥ ∞‘¿Ã¡ˆ ∞¸∑√ ∫Øºˆ 
+    #region ÌîåÎ†àÏù¥Ïñ¥ 2 Ïä§ÌÇ¨ Í≤åÏù¥ÏßÄ Í¥ÄÎ†® Î≥ÄÏàò
     public float player2_currentSkillGauge = 0f;
     public float player2_maxSkillGauge = 6f;
     protected float player2_base_skillGaugeIncrementRate = 0.1f;
@@ -47,6 +46,8 @@ public class GameCharacter : MonoBehaviourPun
 
     bool isfindImage = false;
 
+    private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+
     private void Awake()
     {
         player2_currentSkillGauge = 0f;
@@ -58,28 +59,44 @@ public class GameCharacter : MonoBehaviourPun
         Initialize();
     }
 
+    private void OnEnable()
+    {
+        if (Session == null) return;
+        Session.OnUpdateGaugePlayer1 += UpdateGaugePlayer1;
+        Session.OnUpdateGaugePlayer2 += UpdateGaugePlayer2;
+    }
+
+    private void OnDisable()
+    {
+        if (Session == null) return;
+        Session.OnUpdateGaugePlayer1 -= UpdateGaugePlayer1;
+        Session.OnUpdateGaugePlayer2 -= UpdateGaugePlayer2;
+    }
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (scene.name != "OnlineTetris") return;
         player1_currentSkillGauge = 0f;
 
-        photonView.RPC("UpdateGaugePlayer1", RpcTarget.All, 0f);
+        Session?.RPC_UpdateGaugePlayer1(0f);
 
         player2_currentSkillGauge = 0f;
 
-        photonView.RPC("UpdateGaugePlayer1", RpcTarget.All, 0f);
+        // ÏõêÎ≥∏ ÏΩîÎìú Í∑∏ÎåÄÎ°ú Î≥¥Ï°¥: Player2 Ï¥àÍ∏∞Ìôî ÏãúÏ†êÏóêÎèÑ UpdateGaugePlayer1ÏùÑ Ìò∏Ï∂úÌïòÎçò ÏõêÎ≥∏Ïùò ÎèôÏûëÏùÑ Ïú†ÏßÄÌï®
+        Session?.RPC_UpdateGaugePlayer1(0f);
     }
 
     void Update()
     {
-        if (PhotonNetwork.IsMasterClient && !player1_hasUsedSpecialRecovery && (Player1_TetrisBlock.highestHeight > Player1_TetrisBlock.height * (2f / 3)))
+        if (OnlineManager.Instance == null) return;
+
+        if (OnlineManager.Instance.IsMasterClient && !player1_hasUsedSpecialRecovery && (Player1_TetrisBlock.highestHeight > Player1_TetrisBlock.height * (2f / 3)))
         {
             if (player1_skillGauge_4 == null && player1_skillGauge_6 == null && player1_skillGauge_2 == null) return;
             Player1_On2Over3Filled_IncreaseSkillGauge();
             player1_hasUsedSpecialRecovery = true;
         }
-        if (!PhotonNetwork.IsMasterClient && !player2_hasUsedSpecialRecovery && (Player2_TetrisBlock.highestHeight > Player2_TetrisBlock.height * (2f / 3)))
+        if (!OnlineManager.Instance.IsMasterClient && !player2_hasUsedSpecialRecovery && (Player2_TetrisBlock.highestHeight > Player2_TetrisBlock.height * (2f / 3)))
         {
             if (player2_skillGauge_4 == null && player2_skillGauge_6 == null && player2_skillGauge_2 == null) return;
             Player2_On2Over3Filled_IncreaseSkillGauge();
@@ -92,9 +109,9 @@ public class GameCharacter : MonoBehaviourPun
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
 
-        Player2_TetrisBlock.OnAddToGridFunctionCalled -= Player2_BlockPlacement_IncreaseSkillGauge; //∫Ì∑œ 1∞≥ ≥ı¿ª ∂ß∏∂¥Ÿ +0.1 
-        PvPLineController.OnGarbageLinesAddedToPlayer1 -= Player2_OnSendGarbageLines_IncreaseSkillGauge; //¿˚ø°∞‘ ∫∏≥ª¥¬ æ≤∑π±‚ ¡Ÿ 1¡Ÿ ¥Á +1
-        PvPLineController.OnGarbageLinesAddedToPlayer2 -= Player2_OnReceiveGarbageLines_IncreaseSkillGauge; //∞¯∞›πﬁ¿∫ æ≤∑π±‚ ¡Ÿ 1¡Ÿ ¥Á +0.5
+        Player2_TetrisBlock.OnAddToGridFunctionCalled -= Player2_BlockPlacement_IncreaseSkillGauge; //Î∏îÎ°ù 1Í∞ú Î∞∞ÏπòÌï† ÎïåÎßàÎã§ +0.1
+        PvPLineController.OnGarbageLinesAddedToPlayer1 -= Player2_OnSendGarbageLines_IncreaseSkillGauge; //Ïì∞Î†àÍ∏∞Ï§Ñ Î≥¥ÎÇº Îïå Ï§ÑÎãπ +1
+        PvPLineController.OnGarbageLinesAddedToPlayer2 -= Player2_OnReceiveGarbageLines_IncreaseSkillGauge; //Í≥µÍ≤©Î∞õÏùÄ Ï§ÑÎãπ +0.5
 
         Player1_TetrisBlock.OnAddToGridFunctionCalled -= Player1_BlockPlacement_IncreaseSkillGauge;
         PvPLineController.OnGarbageLinesAddedToPlayer2 -= Player1_OnSendGarbageLines_IncreaseSkillGauge;
@@ -105,12 +122,14 @@ public class GameCharacter : MonoBehaviourPun
 
     private void Initialize()
     {
+        if (OnlineManager.Instance == null) return;
+
         #region player 2
-        if (!PhotonNetwork.IsMasterClient)
+        if (!OnlineManager.Instance.IsMasterClient)
         {
-            Player2_TetrisBlock.OnAddToGridFunctionCalled += Player2_BlockPlacement_IncreaseSkillGauge; //∫Ì∑œ 1∞≥ ≥ı¿ª ∂ß∏∂¥Ÿ +0.1 
-            PvPLineController.OnGarbageLinesAddedToPlayer1 += Player2_OnSendGarbageLines_IncreaseSkillGauge; //¿˚ø°∞‘ ∫∏≥ª¥¬ æ≤∑π±‚ ¡Ÿ 1¡Ÿ ¥Á +1
-            PvPLineController.OnGarbageLinesAddedToPlayer2 += Player2_OnReceiveGarbageLines_IncreaseSkillGauge; //∞¯∞›πﬁ¿∫ æ≤∑π±‚ ¡Ÿ 1¡Ÿ ¥Á +0.5
+            Player2_TetrisBlock.OnAddToGridFunctionCalled += Player2_BlockPlacement_IncreaseSkillGauge;
+            PvPLineController.OnGarbageLinesAddedToPlayer1 += Player2_OnSendGarbageLines_IncreaseSkillGauge;
+            PvPLineController.OnGarbageLinesAddedToPlayer2 += Player2_OnReceiveGarbageLines_IncreaseSkillGauge;
 
             player2_skillGauge_2.fillAmount = 0;
             player2_skillGauge_4.fillAmount = 0;
@@ -120,7 +139,7 @@ public class GameCharacter : MonoBehaviourPun
         #endregion
 
         #region player1
-        if (PhotonNetwork.IsMasterClient)
+        if (OnlineManager.Instance.IsMasterClient)
         {
             Player1_TetrisBlock.OnAddToGridFunctionCalled += Player1_BlockPlacement_IncreaseSkillGauge;
             PvPLineController.OnGarbageLinesAddedToPlayer2 += Player1_OnSendGarbageLines_IncreaseSkillGauge;
@@ -133,16 +152,15 @@ public class GameCharacter : MonoBehaviourPun
         }
         #endregion
 
-        if (PhotonNetwork.LocalPlayer.NickName != "Mummy")
+        if (OnlineManager.LocalSelectedCharacterName != "Mummy")
         {
-            if (PhotonNetwork.IsMasterClient)
+            if (OnlineManager.Instance.IsMasterClient)
             {
                 if (Player1_TetrisBlock.leftMostXAxis != 9) Player1_TetrisBlock.leftMostXAxis = 9;
                 if (Player1_TetrisBlock.width != 18) Player1_TetrisBlock.width = 18;
                 if (Player1_TetrisBlock.bottomHeight != 3) Player1_TetrisBlock.bottomHeight = 3;
             }
-
-            else if (!PhotonNetwork.IsMasterClient)
+            else
             {
                 if (Player2_TetrisBlock.leftMostXAxis != 32) Player2_TetrisBlock.leftMostXAxis = 32;
                 if (Player2_TetrisBlock.width != 41) Player2_TetrisBlock.width = 41;
@@ -152,24 +170,23 @@ public class GameCharacter : MonoBehaviourPun
     }
 
     #region player 1
-    protected void Player1_BlockPlacement_IncreaseSkillGauge() //∫Ì∑œ 1∞≥ ≥ı¿ª ∂ß∏∂¥Ÿ +0.1 
+    protected void Player1_BlockPlacement_IncreaseSkillGauge() //Î∏îÎ°ù 1Í∞ú Î∞∞ÏπòÌï† ÎïåÎßàÎã§ +0.1
     {
-        photonView.RPC("UpdateGaugePlayer1", RpcTarget.All, 0.1f);
+        Session?.RPC_UpdateGaugePlayer1(0.1f);
     }
-    protected void Player1_OnSendGarbageLines_IncreaseSkillGauge(int numberOfRows) //¿˚ø°∞‘ ∫∏≥ª¥¬ æ≤∑π±‚ ¡Ÿ 1¡Ÿ ¥Á +1
+    protected void Player1_OnSendGarbageLines_IncreaseSkillGauge(int numberOfRows) //Ïì∞Î†àÍ∏∞Ï§Ñ Î≥¥ÎÇº Îïå Ï§ÑÎãπ +1
     {
-        photonView.RPC("UpdateGaugePlayer1", RpcTarget.All, 1.0f * (float)numberOfRows);
+        Session?.RPC_UpdateGaugePlayer1(1.0f * (float)numberOfRows);
     }
-    protected void Player1_OnReceiveGarbageLines_IncreaseSkillGauge(int numberOfRows) //∞¯∞›πﬁ¿∫ æ≤∑π±‚ ¡Ÿ 1¡Ÿ ¥Á +0.5
+    protected void Player1_OnReceiveGarbageLines_IncreaseSkillGauge(int numberOfRows) //Í≥µÍ≤©Î∞õÏùÄ Ï§ÑÎãπ +0.5
     {
-        photonView.RPC("UpdateGaugePlayer1", RpcTarget.All, 0.5f * (float)numberOfRows);
+        Session?.RPC_UpdateGaugePlayer1(0.5f * (float)numberOfRows);
     }
-    protected void Player1_On2Over3Filled_IncreaseSkillGauge() // 2/3 √§ø¸¿ª∂ß
+    protected void Player1_On2Over3Filled_IncreaseSkillGauge() // 2/3 Ï±ÑÏõåÏßÄÎ©¥
     {
-        photonView.RPC("UpdateGaugePlayer1", RpcTarget.All, player1_maxSkillGauge);
+        Session?.RPC_UpdateGaugePlayer1(player1_maxSkillGauge);
     }
 
-    [PunRPC]
     protected virtual void UpdateGaugePlayer1(float gauge)
     {
         if (player1_currentSkillGauge < player1_maxSkillGauge)
@@ -189,35 +206,32 @@ public class GameCharacter : MonoBehaviourPun
         else if (player1_skill_2 && player1_skillGauge_2 != null)
         {
             player1_skillGauge_2.fillAmount = Mathf.Clamp01(player1_currentSkillGauge / player1_maxSkillGauge);
-
         }
-
     }
 
     #endregion
 
     #region player 2
-    protected void Player2_BlockPlacement_IncreaseSkillGauge() //∫Ì∑œ 1∞≥ ≥ı¿ª ∂ß∏∂¥Ÿ +0.1 
+    protected void Player2_BlockPlacement_IncreaseSkillGauge() //Î∏îÎ°ù 1Í∞ú Î∞∞ÏπòÌï† ÎïåÎßàÎã§ +0.1
     {
-        photonView.RPC("UpdateGaugePlayer2", RpcTarget.All, 0.1f);
+        Session?.RPC_UpdateGaugePlayer2(0.1f);
     }
 
-    protected void Player2_OnSendGarbageLines_IncreaseSkillGauge(int numberOfRows) //¿˚ø°∞‘ ∫∏≥ª¥¬ æ≤∑π±‚ ¡Ÿ 1¡Ÿ ¥Á +1
+    protected void Player2_OnSendGarbageLines_IncreaseSkillGauge(int numberOfRows) //Ïì∞Î†àÍ∏∞Ï§Ñ Î≥¥ÎÇº Îïå Ï§ÑÎãπ +1
     {
-        photonView.RPC("UpdateGaugePlayer2", RpcTarget.All, 1.0f * (float)numberOfRows);
+        Session?.RPC_UpdateGaugePlayer2(1.0f * (float)numberOfRows);
     }
 
-    protected void Player2_OnReceiveGarbageLines_IncreaseSkillGauge(int numberOfRows) //∞¯∞›πﬁ¿∫ æ≤∑π±‚ ¡Ÿ 1¡Ÿ ¥Á +0.5
+    protected void Player2_OnReceiveGarbageLines_IncreaseSkillGauge(int numberOfRows) //Í≥µÍ≤©Î∞õÏùÄ Ï§ÑÎãπ +0.5
     {
-        photonView.RPC("UpdateGaugePlayer2", RpcTarget.All, 0.5f * (float)numberOfRows);
+        Session?.RPC_UpdateGaugePlayer2(0.5f * (float)numberOfRows);
     }
 
     protected void Player2_On2Over3Filled_IncreaseSkillGauge()
     {
-        photonView.RPC("UpdateGaugePlayer2", RpcTarget.All, player2_maxSkillGauge);
+        Session?.RPC_UpdateGaugePlayer2(player2_maxSkillGauge);
     }
 
-    [PunRPC]
     protected virtual void UpdateGaugePlayer2(float gauge)
     {
         if (player2_currentSkillGauge < player2_maxSkillGauge)
