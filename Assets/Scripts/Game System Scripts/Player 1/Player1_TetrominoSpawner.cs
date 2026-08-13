@@ -1,5 +1,4 @@
-using Photon.Pun;
-using System.Collections;
+using Fusion;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -20,8 +19,6 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
     #endregion
 
     int[] tetrominoesArray = { 0, 1, 2, 3, 4, 5, 6 };
-    string[] tetrominoesNames = { "Player_1/Player1_I-Tetromino", "Player_1/Player1_J-Tetromino", "Player_1/Player1_L-Tetromino",
-        "Player_1/Player1_O-Tetromino", "Player_1/Player1_S-Tetromino", "Player_1/Player1_T-Tetromino", "Player_1/Player1_Z-Tetromino" };
     private int currentIndex = 0;
     private int spawnCount;
 
@@ -30,43 +27,31 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
 
     private bool startGame = false;
 
-    private void Start()
-    {
-        // Uncomment this if you want to start the game automatically
-        // if (PhotonNetwork.IsConnected && PhotonNetwork.IsMasterClient) StartGame();
-        // else if (!PhotonNetwork.IsConnected) StartGame();
-    }
-
     public void StartGame()
     {
         startGame = true;
-        // Initialize the four next tetrominos
         for (int i = 0; i < 4; i++)
         {
             InstantiateNextTetromino();
         }
-        // Spawn the first active tetromino
         NewTetromino();
     }
 
     void Update()
     {
-        if (PhotonNetwork.IsConnected && PhotonNetwork.IsMasterClient && startGame) HoldTetromino_Player1();
-        else if (!PhotonNetwork.IsConnected && startGame) HoldTetromino_Player1();
+        if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient && startGame) HoldTetromino_Player1();
     }
 
     public void NewTetromino()
     {
         if (nextTetrominoes.Count > 0)
         {
-            // Get the next tetromino from the queue
             currentTetromino = nextTetrominoes[0];
             currentTetromino.transform.position = transform.position;
             currentTetromino.transform.localScale = new Vector3(1f, 1f, 1f);
             currentTetromino.GetComponent<Player1_TetrisBlock>().enabled = true;
             nextTetrominoes.RemoveAt(0);
 
-            // Instantiate new tetromino to maintain 4 next tetrominos
             InstantiateNextTetromino();
         }
         else
@@ -80,23 +65,18 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
         currentIndex = Random.Range(0, Tetrominoes.Length);
         while (CheckIfBlockHasAlreadySpawned(currentIndex)) currentIndex = Random.Range(0, Tetrominoes.Length);
 
-        GameObject nextTetromino;
-        if (PhotonNetwork.IsConnected && PhotonNetwork.InRoom)
-        {
-            string tetrominoName = tetrominoesNames[currentIndex];
-            nextTetromino = PhotonNetwork.Instantiate(tetrominoName, Vector3.zero, Quaternion.identity);
-        }
-        else
-        {
-            nextTetromino = Instantiate(Tetrominoes[currentIndex], Vector3.zero, Quaternion.identity);
-        }
+        // PUN2 버전은 PhotonNetwork.Instantiate에 리소스 경로 문자열을 넘겼지만,
+        // Fusion은 프리팹에 붙은 NetworkObject를 직접 스폰합니다.
+        // [에디터 설정 필요] Tetrominoes 배열의 모든 프리팹에 NetworkObject 컴포넌트가 있어야 합니다.
+        NetworkObject spawned = OnlineManager.Instance.Runner.Spawn(
+            Tetrominoes[currentIndex].GetComponent<NetworkObject>(), Vector3.zero, Quaternion.identity);
+        GameObject nextTetromino = spawned.gameObject;
 
         nextTetromino.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
         nextTetromino.GetComponent<Player1_TetrisBlock>().enabled = false;
         nextTetrominoes.Add(nextTetromino);
         spawnCount++;
 
-        // Update positions of the next tetrominos
         UpdateNextTetrominoPositions();
     }
 

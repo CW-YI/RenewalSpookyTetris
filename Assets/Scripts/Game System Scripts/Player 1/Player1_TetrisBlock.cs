@@ -1,20 +1,13 @@
-using Photon.Pun;
-using Photon.Realtime;
-using System;
+using Fusion;
 using System.Collections;
 using System.Collections.Generic;
-using System.Net;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.Rendering.PostProcessing;
 using UnityEngine.SceneManagement;
-using UnityEngine.UIElements;
-using static Player1_TetrisBlock;
-//using static Unity.VisualScripting.Metadata;
 
 public class Player1_TetrisBlock : TetrisBlock
 {
-    #region ºí·Ï ¿òÁ÷ÀÏ¶§ ¾²ÀÌ´Â º¯¼öµé
+    #region ë‚™í•˜ ì¤‘ì¼ë•Œ ì“°ì´ëŠ” ë³€ìˆ˜ë“¤
     private bool firstInput = true;
     public static bool hasPlacedBlock = false;
 
@@ -22,7 +15,7 @@ public class Player1_TetrisBlock : TetrisBlock
     private bool isValidPlacement = false;
     #endregion
 
-    #region È­¸é °æ°è¼± È®ÀÎÇÒ¶§ ¾²ÀÌ´Â º¯¼öµé
+    #region í™”ë©´ ê²½ê³„ì„  í™•ì¸í• ë•Œ ì“°ì´ëŠ” ë³€ìˆ˜ë“¤
     Vector3 objectPosition;
     Vector3 objectScale;
 
@@ -36,27 +29,27 @@ public class Player1_TetrisBlock : TetrisBlock
     public static bool hasGrid = false;
     #endregion
 
-    #region °í½ºÆ® ÇÇ½º
+    #region ê³ ìŠ¤íŠ¸ í”¼ìŠ¤
     private GameObject ghostPiece;
     #endregion
 
-    #region ÄŞº¸ °ü·Ã º¯¼öµé
+    #region ì½¤ë³´ ê´€ë ¨ ë³€ìˆ˜ë“¤
     public static int comboCounter = 0;
     public static bool isCombo = false;
     public static int rowsDeleted = 0;
     #endregion
 
-    #region ½ºÅ³ °ÔÀÌÁö °ü·Ã º¯¼öµé
+    #region ìŠ¤í‚¬ ê²Œì´ì§€ ê´€ë ¨ ë³€ìˆ˜
     public static int highestHeight = 3;
     #endregion
 
-    #region ´Ù¸¥ ½ºÅ©¸³Æ® ÂüÁ¶
+    #region ë‹¤ë¥¸ ìŠ¤í¬ë¦½íŠ¸ ì°¸ì¡°
     private Player1_TetrominoSpawner tetrominoSpawner;
     #endregion
 
     AudioSource audioSource;
 
-    #region ÀÌº¥Æ® ÇÔ¼ö
+    #region ì´ë²¤íŠ¸ í•¨ìˆ˜
     public delegate void AddToGridFunctionCalled();
     public static event AddToGridFunctionCalled OnAddToGridFunctionCalled;
 
@@ -73,13 +66,12 @@ public class Player1_TetrisBlock : TetrisBlock
     public static event P1_GameOver OnGameOver;
     #endregion
 
-    #region °á°úÃ¢ º¯¼ö
+    #region ì „ì ì°½ ê´€ë ¨
     public static int numberOfBlocksPlaced = 0;
     public static int numberOfLinesDeleted = 0;
     public static int numberOfActiveSkillUsed = 0;
     public static float piecesPerSecond = 0f;
     public static float linesPerMinute = 0f;
-    //public static float timeElapsedInSeconds = 0f;
 
     private static bool isPlaying = true;
     public static bool isGameOver = false;
@@ -91,7 +83,7 @@ public class Player1_TetrisBlock : TetrisBlock
         audioSource = GetComponent<AudioSource>();
     }
     void Start()
-    { 
+    {
         if (!hasGrid)
         {
             grid_1 = new Transform[width + 3, height + 1];
@@ -101,12 +93,17 @@ public class Player1_TetrisBlock : TetrisBlock
         isLastMoveRotation = false;
         isValidPlacement = false;
 
-        if (PhotonNetwork.IsConnected && PhotonNetwork.IsMasterClient) InstantiateGhostPiece(); // ¿Â¶óÀÎ
+        // PUN2 ë²„ì „ì€ "ì˜¤í”„ë¼ì¸(ë¹„ì—°ê²°) ëª¨ë“œ"ì—ì„œë„ ë™ì‘í•˜ë„ë¡ ë§Œë“¤ì–´ì ¸ ìˆì—ˆì§€ë§Œ,
+        // Fusion ë²„ì „ì€ í•­ìƒ ì„¸ì…˜ì— ì—°ê²°ë˜ì–´ ìˆë‹¤ê³  ê°€ì •í•©ë‹ˆë‹¤. ì´ ì¡°ê°ì„ ì‹¤ì œë¡œ
+        // ì›€ì§ì´ê³  ìˆëŠ”(ê¶Œí•œì„ ê°€ì§„) í´ë¼ì´ì–¸íŠ¸ë§Œ ê³ ìŠ¤íŠ¸ í”¼ìŠ¤ë¥¼ ë§Œë“­ë‹ˆë‹¤.
+        if (Object.HasStateAuthority) InstantiateGhostPiece();
     }
 
     void Update()
     {
-        if ((PhotonNetwork.IsConnected && PhotonNetwork.IsMasterClient) || !PhotonNetwork.IsConnected)
+        // PUN2ì˜ "PhotonNetwork.IsMasterClient" ì²´í¬ë¥¼ Fusionì˜ ì˜¤ë¸Œì íŠ¸ë³„ ê¶Œí•œ ì²´í¬ë¡œ ëŒ€ì²´í–ˆìŠµë‹ˆë‹¤.
+        // ì´ ì¡°ê°ì˜ State Authorityë¥¼ ê°€ì§„ í´ë¼ì´ì–¸íŠ¸(=ì´ ì¡°ê°ì„ ìŠ¤í°í•œ í´ë¼ì´ì–¸íŠ¸)ë§Œ ì…ë ¥ì„ ì²˜ë¦¬í•©ë‹ˆë‹¤.
+        if (Object.HasStateAuthority)
         {
             if (!IsGameOver())
             {
@@ -125,9 +122,9 @@ public class Player1_TetrisBlock : TetrisBlock
         }
     }
 
-    void MoveTetrominoes_Player1() //ºí·Ï Á¶Á¾ ÇÔ¼ö
+    void MoveTetrominoes_Player1() //ë‚™í•˜ ê´€ë ¨ í•¨ìˆ˜
     {
-        if (Input.GetKey(KeyCode.LeftArrow)) // ºí·Ï ÁÂ·Î ÀÌµ¿
+        if (Input.GetKey(KeyCode.LeftArrow)) // ì™¼ìª½ ë°©í–¥í‚¤ë¡œ ì´ë™
         {
             if (firstInput == true)
             {
@@ -149,7 +146,7 @@ public class Player1_TetrisBlock : TetrisBlock
             isLastMoveRotation = false;
             previousRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
         }
-        else if (Input.GetKey(KeyCode.RightArrow)) //ºí·Ï ¿ì·Î ÀÌµ¿
+        else if (Input.GetKey(KeyCode.RightArrow)) //ì˜¤ë¥¸ìª½ ë°©í–¥í‚¤ë¡œ ì´ë™
         {
             if (firstInput == true)
             {
@@ -170,7 +167,7 @@ public class Player1_TetrisBlock : TetrisBlock
             isLastMoveRotation = false;
             previousRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
         }
-        if (Input.GetKeyDown(KeyCode.UpArrow)) //ºí·Ï È¸Àü
+        if (Input.GetKeyDown(KeyCode.UpArrow)) //ìœ„ìª½ ë°©í–¥í‚¤ë¡œ íšŒì „
         {
             placementDelay_timer = 0;
             isValidPlacement = false;
@@ -239,13 +236,11 @@ public class Player1_TetrisBlock : TetrisBlock
             firstInput = true;
         }
 
-        if (Time.time - previousTime > (Input.GetKey(KeyCode.DownArrow) ? fallTime / 10 : fallTime)) //¾Æ·¡ ¹æÇâÅ° ´­·¯¼­ »¡¸® ¶³±¸±â
+        if (Time.time - previousTime > (Input.GetKey(KeyCode.DownArrow) ? fallTime / 10 : fallTime)) //ì•„ë˜ ë°©í–¥í‚¤ ëˆ„ë¥´ë©´ ë¹¨ë¦¬ ë–¨ì–´ì§
         {
             transform.position += new Vector3(0, -1, 0);
             if (!ValidMove(gameObject))
             {
-
-
                 transform.position -= new Vector3(0, -1, 0);
 
                 AddToGrid();
@@ -257,12 +252,9 @@ public class Player1_TetrisBlock : TetrisBlock
                 Destroy(ghostPiece);
 
                 this.enabled = false;
-                FindObjectOfType<Player1_TetrominoSpawner>().NewTetromino();
+                FindAnyObjectByType<Player1_TetrominoSpawner>().NewTetromino();
                 tetrominoSpawner.usedHold = false;
                 rowsDeleted = 0;
-
-
-
             }
             previousTime = Time.time;
             isLastMoveRotation = false;
@@ -282,7 +274,7 @@ public class Player1_TetrisBlock : TetrisBlock
                         CheckForLines();
                         Destroy(ghostPiece);
                         this.enabled = false;
-                        FindObjectOfType<Player1_TetrominoSpawner>().NewTetromino();
+                        FindAnyObjectByType<Player1_TetrominoSpawner>().NewTetromino();
                         tetrominoSpawner.usedHold = false;
                         rowsDeleted = 0;
                         break;
@@ -290,7 +282,7 @@ public class Player1_TetrisBlock : TetrisBlock
             }
             previousRotation = 0;
         }
-        if (transform.hierarchyCount == 0) Destroy(gameObject);
+        if (transform.hierarchyCount == 0 && Object.HasStateAuthority) Runner.Despawn(Object);
         if (GroundCheck()) placementDelay_timer += Time.deltaTime;
     }
 
@@ -299,7 +291,7 @@ public class Player1_TetrisBlock : TetrisBlock
         CheckForLines();
         Destroy(ghostPiece);
         this.enabled = false;
-        FindObjectOfType<Player1_TetrominoSpawner>().NewTetromino();
+        FindAnyObjectByType<Player1_TetrominoSpawner>().NewTetromino();
         tetrominoSpawner.usedHold = false;
         rowsDeleted = 0;
     }
@@ -332,7 +324,7 @@ public class Player1_TetrisBlock : TetrisBlock
             positionsX.Add(roundedX); positionsY.Add(roundedY);
         }
         //audioSource.Play();
-        photonView.RPC("RPC_AddToGrid", RpcTarget.All, positionsX.ToArray(), positionsY.ToArray());
+        RPC_AddToGrid(positionsX.ToArray(), positionsY.ToArray());
         OnAddToGridFunctionCalled?.Invoke();
         highestHeight = GetHighestY();
     }
@@ -354,7 +346,6 @@ public class Player1_TetrisBlock : TetrisBlock
                             highestY = y;
                         }
                     }
-                    // Continue to next x if a block is found, regardless of its tag
                     break;
                 }
             }
@@ -362,8 +353,7 @@ public class Player1_TetrisBlock : TetrisBlock
         return highestY;
     }
 
-
-    [PunRPC]
+    [Rpc(RpcSources.All, RpcTargets.All)]
     void RPC_AddToGrid(int[] positionsX, int[] positionsY)
     {
         numberOfBlocksPlaced += 1;
@@ -382,9 +372,7 @@ public class Player1_TetrisBlock : TetrisBlock
 
     bool TSpinCheck()
     {
-        //rotation order (z-axis) = 0, -90, 180, 90
-        //iteration order = center, right, left, top when rotation = 0
-        int rotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z), count = 0; //ÄÚ³Ê °¹¼ö ÀúÀå
+        int rotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z), count = 0;
 
         for (int i = 1; i < transform.childCount - 1; ++i)
         {
@@ -402,7 +390,6 @@ public class Player1_TetrisBlock : TetrisBlock
             }
         }
 
-
         if (count >= 3) return true;
         return false;
     }
@@ -414,7 +401,6 @@ public class Player1_TetrisBlock : TetrisBlock
             child.gameObject.layer = 6;
             child.gameObject.GetComponent<PostProcessVolume>().profile.TryGetSettings(out Bloom bloom);
             bloom.intensity.value = 20f;
-
         }
 
         yield return new WaitForSeconds(0.1f);
@@ -427,14 +413,13 @@ public class Player1_TetrisBlock : TetrisBlock
         }
     }
 
-    #region ÁÙ »èÁ¦ °ü·Ã ÇÔ¼ö
+    #region ì¤„ ì‚­ì œ ê´€ë ¨ í•¨ìˆ˜
     public void CheckForLines()
     {
         rowsDeleted = 0;
         int garbageCount = 0;
         for (int i = height - 1; i >= 2; i--)
         {
-            
             if (HasLine(i))
             {
                 if (HasGarbageLine(i)) garbageCount++;
@@ -481,12 +466,11 @@ public class Player1_TetrisBlock : TetrisBlock
         numberOfLinesDeleted += 1;
         yield return new WaitForSeconds(0.2f);
 
-        photonView.RPC("deleteLine", RpcTarget.All, i);
+        RPC_DeleteLine(i);
     }
 
-
-    [PunRPC]
-    void deleteLine(int i)
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    void RPC_DeleteLine(int i)
     {
         for (int j = leftMostXAxis; j <= width; ++j)
         {
@@ -495,7 +479,6 @@ public class Player1_TetrisBlock : TetrisBlock
                 Destroy(grid_1[j, i].gameObject);
                 grid_1[j, i] = null;
             }
-            //else Debug.Log(grid_1[j, i].name);
         }
 
         for (int y = i; y < height; ++y)
@@ -532,7 +515,7 @@ public class Player1_TetrisBlock : TetrisBlock
             comboCounter = 0;
             isCombo = false;
         }
-        else if (rows == 4) //4ÁÙ Áö¿ì±â º¸³Ê½º ±¸ÇöÇÏ´Â °÷
+        else if (rows == 4)
         {
             if (comboCounter == 0 && isCombo == false)
             {
@@ -564,17 +547,14 @@ public class Player1_TetrisBlock : TetrisBlock
             {
                 piece.transform.position += new Vector3(-1, 0, 0);
             }
-            else if (roundedY < bottomHeight || roundedY >= height) return false; 
+            else if (roundedY < bottomHeight || roundedY >= height) return false;
 
             if (grid_1[roundedX, roundedY] != null) return false;
-
-            //if (grid_1[roundedX, roundedY] != null && grid_1[roundedX, roundedY].gameObject.CompareTag("Garbage")) return false;
         }
         return true;
     }
 
-    
-    #region °í½ºÆ® ÇÇ½º °ü·Ã ÇÔ¼ö
+    #region ê³ ìŠ¤íŠ¸ í”¼ìŠ¤ ê´€ë ¨ í•¨ìˆ˜
     public void InstantiateGhostPiece()
     {
         ghostPiece = Instantiate(ghostPrefab, transform.position, Quaternion.identity);
@@ -584,10 +564,10 @@ public class Player1_TetrisBlock : TetrisBlock
     {
         Destroy(ghostPiece);
     }
-    
+
     void UpdateGhostPiecePosition()
     {
-        if(ghostPiece != null) ghostPiece.transform.SetPositionAndRotation(transform.position, transform.rotation);
+        if (ghostPiece != null) ghostPiece.transform.SetPositionAndRotation(transform.position, transform.rotation);
 
         while (ValidMove(ghostPiece))
         {
@@ -598,7 +578,7 @@ public class Player1_TetrisBlock : TetrisBlock
     }
     #endregion
 
-    #region °ÔÀÓ ¿À¹ö °ü·Ã ÇÔ¼ö
+    #region ë¼ìš´ë“œ ì¢…ë£Œ ê´€ë ¨ í•¨ìˆ˜
     public void RestartGame()
     {
         OnGameOver?.Invoke();
@@ -615,13 +595,13 @@ public class Player1_TetrisBlock : TetrisBlock
             tetrominoSpawner.enabled = false;
             PvPLineController.P1_roundWon++;
 
-            photonView.RPC("ResetGrid", RpcTarget.All);
+            RPC_ResetGrid();
             StartCoroutine("Reinstantiate");
         }
     }
 
-    [PunRPC]
-    void ResetGrid()
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    void RPC_ResetGrid()
     {
         for (int x = leftMostXAxis; x < width; ++x)
         {
@@ -642,8 +622,9 @@ public class Player1_TetrisBlock : TetrisBlock
         tetrominoSpawner.enabled = true;
         Debug.Log("REINSTANTIATE");
         this.enabled = false;
-        FindObjectOfType<Player1_TetrominoSpawner>().NewTetromino();
-        Destroy(gameObject);
+        FindAnyObjectByType<Player1_TetrominoSpawner>().NewTetromino();
+        if (Object != null && Object.IsValid && Object.HasStateAuthority) Runner.Despawn(Object);
+        else Destroy(gameObject);
     }
     bool IsGameOver()
     {

@@ -1,11 +1,21 @@
-using Photon.Pun;
-using System.Collections;
-using System.Collections.Generic;
+using Fusion;
 using UnityEngine;
 
-public class TetrisBlock : MonoBehaviourPun
+/// <summary>
+/// 테트로미노 조각 하나하나에 붙는 베이스 클래스입니다.
+/// PUN2에서는 MonoBehaviourPun을 상속해서 씬에 있는 PhotonView로 RPC를 쐈지만,
+/// Fusion에서는 조각 하나하나가 그 자체로 스폰되는 NetworkObject이기 때문에
+/// 이 클래스 자체가 NetworkBehaviour를 상속하도록 바꿨습니다.
+///
+/// [에디터 설정 필요]
+/// 모든 테트로미노 프리팹(I/J/L/O/S/T/Z, Player1/Player2용 전부)에
+/// NetworkObject + NetworkTransform 컴포넌트를 추가해주세요.
+/// 기존에 있던 PhotonView / PhotonTransformView는 제거하시면 됩니다.
+/// NetworkTransform이 위치/회전 동기화를 자동으로 대신합니다.
+/// </summary>
+public class TetrisBlock : NetworkBehaviour
 {
-    #region ���� �����϶� ���̴� ������
+    #region 낙하 중일때 쓰이는 변수들
     public float previousTime;
     public float fallTime = 0.8f;
     public float inputTimer = 0f;
@@ -13,10 +23,9 @@ public class TetrisBlock : MonoBehaviourPun
 
     [SerializeField] protected float placementDelay_timer = 0f;
     [SerializeField] public float placementDelay = 0.5f;
-
     #endregion
 
-    #region ���� ������ ���̴� ������
+    #region 회전 관련 변수들
     public Vector3 rotationPoint;
 
     //0, -90, 180, 90
@@ -31,7 +40,7 @@ public class TetrisBlock : MonoBehaviourPun
     Quaternion initialRotation;
     #endregion
 
-    #region ����Ʈ �ǽ� (���� ������ ��ġ) ������
+    #region 고스트 피스 관련 변수
     public GameObject ghostPrefab;
     #endregion
 
@@ -47,5 +56,4 @@ public class TetrisBlock : MonoBehaviourPun
             children.transform.rotation = Quaternion.identity;
         }
     }
-
 }
