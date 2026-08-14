@@ -48,6 +48,7 @@ public class LobbyGameMatch : MonoBehaviour
         OnlineManager.Instance.OnConnectionFailed += HandleConnectionFailed;
         OnlineManager.Instance.OnPlayerJoinedSession += HandlePlayerJoined;
         OnlineManager.Instance.OnPlayerLeftSession += HandlePlayerLeft;
+        OnlineManager.Instance.OnSessionAvailable += SubscribeSession;
         SubscribeSession();
     }
 
@@ -58,6 +59,7 @@ public class LobbyGameMatch : MonoBehaviour
         OnlineManager.Instance.OnConnectionFailed -= HandleConnectionFailed;
         OnlineManager.Instance.OnPlayerJoinedSession -= HandlePlayerJoined;
         OnlineManager.Instance.OnPlayerLeftSession -= HandlePlayerLeft;
+        OnlineManager.Instance.OnSessionAvailable -= SubscribeSession;
         UnsubscribeSession();
     }
 
@@ -65,6 +67,8 @@ public class LobbyGameMatch : MonoBehaviour
     {
         var session = OnlineManager.Instance.Session;
         if (session == null) return;
+        session.OnReadyToggled -= HandleReadyToggled;
+        session.OnMoveSceneRequested -= HandleMoveSceneRequested;
         session.OnReadyToggled += HandleReadyToggled;
         session.OnMoveSceneRequested += HandleMoveSceneRequested;
     }
@@ -110,7 +114,12 @@ public class LobbyGameMatch : MonoBehaviour
 
     public void CheckRoomCode()
     {
-        roomNameCreate = roomNameInput.text;
+        roomNameCreate = roomNameInput.text.Trim();
+        if (string.IsNullOrEmpty(roomNameCreate))
+        {
+            HandleConnectionFailed("Empty room code");
+            return;
+        }
         OnlineManager.Instance.StartSharedSession(roomNameCreate, mustExist: true);
     }
 
@@ -126,7 +135,8 @@ public class LobbyGameMatch : MonoBehaviour
 
     public void ReadyRoomGameP2()
     {
-        OnlineManager.Instance.Session.RPC_ToggleReady();
+        if (OnlineManager.Instance.Session != null)
+            OnlineManager.Instance.Session.RPC_ToggleReady();
     }
 
     private void HandleReadyToggled()
@@ -235,7 +245,8 @@ public class LobbyGameMatch : MonoBehaviour
         {
             OnlineManager.Instance.CloseSession();
         }
-        OnlineManager.Instance.Session.RPC_MoveScene();
+        if (OnlineManager.Instance.Session != null)
+            OnlineManager.Instance.Session.RPC_MoveScene();
     }
 
     private void HandleMoveSceneRequested()

@@ -56,6 +56,9 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     public event Action OnDisconnectedEvent;
     public event Action<PlayerRef> OnPlayerJoinedSession;
     public event Action<PlayerRef> OnPlayerLeftSession;
+    public event Action OnSessionAvailable;
+
+    private int startRequestVersion;
 
     private void Awake()
     {
@@ -89,16 +92,17 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     /// </summary>
     public async void StartSharedSession(string sessionName, bool mustExist = false)
     {
+        int requestVersion = ++startRequestVersion;
         IsLocalTestMode = false;
 
-        if (Runner != null && Runner.IsRunning)
+        if (Runner != null)
         {
-            await Runner.Shutdown();
+            if (Runner.IsRunning) await Runner.Shutdown();
+            if (requestVersion != startRequestVersion || this == null) return;
         }
 
-        Runner = GetComponent<NetworkRunner>();
-        if (Runner == null) Runner = gameObject.AddComponent<NetworkRunner>();
-        Runner.ProvideInput = true;
+        Session = null;
+        NetworkRunner runner = CreateRunner();
 
         var args = new StartGameArgs
         {
@@ -108,7 +112,8 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
             EnableClientSessionCreation = !mustExist,
         };
 
-        var result = await Runner.StartGame(args);
+        var result = await runner.StartGame(args);
+        if (requestVersion != startRequestVersion || this == null) return;
 
         if (result.Ok)
         {
@@ -130,18 +135,22 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     /// </summary>
     public async void StartLocalTestSession()
     {
+        int requestVersion = ++startRequestVersion;
         Debug.Log("[OnlineManager] StartLocalTestSession() 진입");
         IsLocalTestMode = true;
 
-        if (Runner != null && Runner.IsRunning)
+        if (Runner != null)
         {
-            Debug.Log("[OnlineManager] 기존 Runner 종료 대기(Shutdown) 중...");
-            await Runner.Shutdown();
+            if (Runner.IsRunning)
+            {
+                Debug.Log("[OnlineManager] 기존 Runner 종료 대기(Shutdown) 중...");
+                await Runner.Shutdown();
+            }
+            if (requestVersion != startRequestVersion || this == null) return;
         }
 
-        Runner = GetComponent<NetworkRunner>();
-        if (Runner == null) Runner = gameObject.AddComponent<NetworkRunner>();
-        Runner.ProvideInput = true;
+        Session = null;
+        NetworkRunner runner = CreateRunner();
 
         var args = new StartGameArgs
         {
@@ -149,7 +158,8 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
         };
 
         Debug.Log("[OnlineManager] Runner.StartGame(Single) 호출 직전");
-        var result = await Runner.StartGame(args);
+        var result = await runner.StartGame(args);
+        if (requestVersion != startRequestVersion || this == null) return;
         Debug.Log($"[OnlineManager] Runner.StartGame 완료. Ok={result.Ok}, ShutdownReason={result.ShutdownReason}");
 
         if (result.Ok)
@@ -181,17 +191,41 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
             return;
         }
 
-        Session = obj.GetComponent<SessionSync>();
+        RegisterSession(obj.GetComponent<SessionSync>());
         Debug.Log($"[OnlineManager] Session 컴포넌트 할당 결과: {(Session == null ? "null!! (프리팹에 SessionSync 컴포넌트가 없음)" : "정상")}");
+    }
+
+    private NetworkRunner CreateRunner()
+    {
+        var runnerObject = new GameObject("NetworkRunner");
+        runnerObject.transform.SetParent(transform, false);
+        Runner = runnerObject.AddComponent<NetworkRunner>();
+        Runner.ProvideInput = true;
+        Runner.AddCallbacks(this);
+        return Runner;
+    }
+
+    public void RegisterSession(SessionSync session)
+    {
+        if (session == null || Session == session) return;
+        Session = session;
+        OnSessionAvailable?.Invoke();
+    }
+
+    public void UnregisterSession(SessionSync session)
+    {
+        if (Session == session) Session = null;
     }
 
     public async void Disconnect()
     {
+        ++startRequestVersion;
         if (Runner != null && Runner.IsRunning)
         {
             await Runner.Shutdown();
         }
 
+        Runner = null;
         Session = null;
         IsLocalTestMode = false;
     }

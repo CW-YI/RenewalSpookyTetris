@@ -3,6 +3,16 @@ using Fusion;
 
 public class SessionSync : NetworkBehaviour
 {
+    public override void Spawned()
+    {
+        OnlineManager.Instance?.RegisterSession(this);
+    }
+
+    public override void Despawned(NetworkRunner runner, bool hasState)
+    {
+        OnlineManager.Instance?.UnregisterSession(this);
+    }
+
     #region 로비 / 캐릭터 선택
     public event Action OnReadyToggled;
     public event Action OnMoveSceneRequested;
