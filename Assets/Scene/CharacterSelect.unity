@@ -8698,7 +8698,6 @@ GameObject:
   m_Component:
   - component: {fileID: 1946199353}
   - component: {fileID: 1946199354}
-  - component: {fileID: 1946199355}
   - component: {fileID: 1946199357}
   - component: {fileID: 1946199356}
   - component: {fileID: 1946199358}
@@ -8789,28 +8788,6 @@ MonoBehaviour:
   P2_info_active: {fileID: 1072824564}
   P2_info_passive: {fileID: 1517852189}
   transition: {fileID: 11400000, guid: c9f7b34f761c5c342ada8a4b2ab7a716, type: 2}
---- !u!114 &1946199355
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1946199352}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: aa584fbee541324448dd18d8409c7a41, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ObservedComponentsFoldoutOpen: 1
-  Group: 0
-  prefixField: -1
-  Synchronization: 3
-  OwnershipTransfer: 0
-  observableSearch: 2
-  ObservedComponents: []
-  sceneViewId: 5
-  InstantiationId: 0
-  isRuntimeInstantiated: 0
 --- !u!82 &1946199356
 AudioSource:
   m_ObjectHideFlags: 0

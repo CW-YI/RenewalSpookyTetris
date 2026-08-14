@@ -5015,6 +5015,14 @@ namespace Fusion.Editor {
     }
 
     void Update(bool delayed) {
+      // Multiplayer Play Mode clones use a read-only AssetDatabase. Refreshing it
+      // here makes the clone repeatedly reload its domain and leaves its Game view
+      // unable to render. The main editor broadcasts custom dependency changes to
+      // clones through FusionMppm, so clones must not refresh them locally.
+      if (FusionMppm.Status == FusionMppmStatus.VirtualInstance) {
+        return;
+      }
+
       // ReSharper disable once RedundantAssignment
       var sw = Stopwatch.StartNew();
       var hash = _getter();

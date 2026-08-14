@@ -78,35 +78,13 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
             return;
         }
 
-        NetworkObject prefabNetworkObject = prefab.GetComponent<NetworkObject>();
-        if (prefabNetworkObject == null)
-        {
-            Debug.LogError($"[Player2_TetrominoSpawner] '{prefab.name}' (index {currentIndex}) 프리팹에 NetworkObject 컴포넌트가 없습니다. 프리팹을 열어 NetworkObject + NetworkTransform을 추가하고 저장하세요.");
-            return;
-        }
-
-        if (OnlineManager.Instance == null || OnlineManager.Instance.Runner == null)
-        {
-            Debug.LogError("[Player2_TetrominoSpawner] OnlineManager 또는 Runner가 아직 준비되지 않았습니다.");
-            return;
-        }
-
-        NetworkObject spawned = OnlineManager.Instance.Runner.Spawn(
-            prefabNetworkObject, Vector3.zero, Quaternion.identity);
-
-        if (spawned == null)
-        {
-            Debug.LogError($"[Player2_TetrominoSpawner] '{prefab.name}' 스폰에 실패했습니다 (Runner.Spawn이 null 반환).");
-            return;
-        }
-
-        GameObject nextTetromino = spawned.gameObject;
-
+        // Tetrominoes are local gameplay objects. Board/attack state is synced
+        // separately, so requiring NetworkObject here leaves the queue empty.
+        GameObject nextTetromino = Instantiate(prefab, Vector3.zero, Quaternion.identity);
         nextTetromino.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
         nextTetromino.GetComponent<Player2_TetrisBlock>().enabled = false;
         nextTetrominoes.Add(nextTetromino);
         spawnCount++;
-
         UpdateNextTetrominoPositions();
     }
 

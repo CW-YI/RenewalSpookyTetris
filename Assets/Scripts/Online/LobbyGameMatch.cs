@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class LobbyGameMatch : MonoBehaviour
 {
@@ -26,6 +27,7 @@ public class LobbyGameMatch : MonoBehaviour
     [SerializeField] private GameObject WrongCodeText;
     [SerializeField] private GameObject Player2UIForP1;
     [SerializeField] private TextMeshProUGUI RoomCodeText;
+    [SerializeField] private Button StartRoomButton;
     private string roomNumberCode;
     #endregion
 
@@ -34,6 +36,11 @@ public class LobbyGameMatch : MonoBehaviour
     private int choice = 0;
 
     private bool isP2Ready = false;
+    private bool isSceneTransitionScheduled = false;
+    private OnlineManager boundManager;
+
+    private const int RoomReadyMessage = 10;
+    private const int RoomStartMessage = 11;
 
     public TransitionSettings transition;
 
@@ -43,24 +50,47 @@ public class LobbyGameMatch : MonoBehaviour
 
     private void OnEnable()
     {
-        if (OnlineManager.Instance == null) return;
-        OnlineManager.Instance.OnConnectedToSession += HandleConnectedToSession;
-        OnlineManager.Instance.OnConnectionFailed += HandleConnectionFailed;
-        OnlineManager.Instance.OnPlayerJoinedSession += HandlePlayerJoined;
-        OnlineManager.Instance.OnPlayerLeftSession += HandlePlayerLeft;
-        OnlineManager.Instance.OnSessionAvailable += SubscribeSession;
+        TryBindOnlineManager();
+    }
+
+    private void Start()
+    {
+        TryBindOnlineManager();
+    }
+
+    private void Update()
+    {
+        if (boundManager == null)
+            TryBindOnlineManager();
+    }
+
+    private void TryBindOnlineManager()
+    {
+        if (boundManager != null || OnlineManager.Instance == null) return;
+
+        boundManager = OnlineManager.Instance;
+        boundManager.OnConnectedToSession += HandleConnectedToSession;
+        boundManager.OnConnectionFailed += HandleConnectionFailed;
+        boundManager.OnPlayerJoinedSession += HandlePlayerJoined;
+        boundManager.OnPlayerLeftSession += HandlePlayerLeft;
+        boundManager.OnSessionAvailable += SubscribeSession;
+        boundManager.OnCharacterSelectState += HandleLobbyState;
         SubscribeSession();
+        if (StartRoomButton != null) StartRoomButton.interactable = false;
+        Debug.Log("[LobbyGameMatch] OnlineManager events bound.");
     }
 
     private void OnDisable()
     {
-        if (OnlineManager.Instance == null) return;
-        OnlineManager.Instance.OnConnectedToSession -= HandleConnectedToSession;
-        OnlineManager.Instance.OnConnectionFailed -= HandleConnectionFailed;
-        OnlineManager.Instance.OnPlayerJoinedSession -= HandlePlayerJoined;
-        OnlineManager.Instance.OnPlayerLeftSession -= HandlePlayerLeft;
-        OnlineManager.Instance.OnSessionAvailable -= SubscribeSession;
+        if (boundManager == null) return;
+        boundManager.OnConnectedToSession -= HandleConnectedToSession;
+        boundManager.OnConnectionFailed -= HandleConnectionFailed;
+        boundManager.OnPlayerJoinedSession -= HandlePlayerJoined;
+        boundManager.OnPlayerLeftSession -= HandlePlayerLeft;
+        boundManager.OnSessionAvailable -= SubscribeSession;
+        boundManager.OnCharacterSelectState -= HandleLobbyState;
         UnsubscribeSession();
+        boundManager = null;
     }
 
     private void SubscribeSession()
@@ -135,8 +165,26 @@ public class LobbyGameMatch : MonoBehaviour
 
     public void ReadyRoomGameP2()
     {
-        if (OnlineManager.Instance.Session != null)
-            OnlineManager.Instance.Session.RPC_ToggleReady();
+        if (choice != 2 || OnlineManager.Instance.IsMasterClient) return;
+        OnlineManager.Instance.SendCharacterSelectState(RoomReadyMessage, 2, isP2Ready ? 0 : 1);
+    }
+
+    private void HandleLobbyState(int messageType, int playerSlot, int value)
+    {
+        if (messageType == RoomReadyMessage && playerSlot == 2)
+        {
+            isP2Ready = value != 0;
+            if (Player1_P2_ready != null) Player1_P2_ready.text = isP2Ready ? "Ready" : "Not Ready";
+            if (Player2_P2_ready != null) Player2_P2_ready.text = isP2Ready ? "Ready" : "Not Ready";
+            if (ReadyButtonText != null) ReadyButtonText.text = isP2Ready ? "Unready" : "Ready";
+            if (StartRoomButton != null)
+                StartRoomButton.interactable = OnlineManager.Instance.IsMasterClient && isP2Ready;
+        }
+        else if (messageType == RoomStartMessage && value == 1 && !isSceneTransitionScheduled)
+        {
+            isSceneTransitionScheduled = true;
+            Invoke(nameof(MoveToScene_CharacterSelct), 0.2f);
+        }
     }
 
     private void HandleReadyToggled()
@@ -159,10 +207,10 @@ public class LobbyGameMatch : MonoBehaviour
 
     public void GameStartInRoom()
     {
-        if (isP2Ready)
-        {
-            Invoke(nameof(MoveToScene_CharacterSelct), 1.5f);
-        }
+        if (choice != 1 || !OnlineManager.Instance.IsMasterClient ||
+            OnlineManager.Instance.ActivePlayerCount != 2 || !isP2Ready) return;
+
+        OnlineManager.Instance.SendCharacterSelectState(RoomStartMessage, 1, 1);
     }
 
     private void OffWarningText()
@@ -218,16 +266,22 @@ public class LobbyGameMatch : MonoBehaviour
     private void HandlePlayerJoined(PlayerRef newPlayer)
     {
         SubscribeSession();
+        Debug.Log($"[LobbyGameMatch] Player joined: {newPlayer}, choice={choice}, count={OnlineManager.Instance.ActivePlayerCount}, master={OnlineManager.Instance.IsMasterClient}");
 
-        if (OnlineManager.Instance.IsMasterClient && choice == 1)
-        {
-            Player2UIForP1.SetActive(true);
-        }
-        else if (OnlineManager.Instance.IsMasterClient && choice == 3)
+        if (OnlineManager.Instance.ActivePlayerCount != 2) return;
+
+        if (choice == 3 && !isSceneTransitionScheduled)
         {
             WaitingText.SetActive(false);
             MatchText.SetActive(true);
-            Invoke(nameof(MoveToScene_CharacterSelct), 1.5f);
+            isSceneTransitionScheduled = true;
+            Debug.Log($"[LobbyGameMatch] Match complete. Scheduling local scene transition. choice={choice}, master={OnlineManager.Instance.IsMasterClient}");
+            Invoke(nameof(MoveToScene_CharacterSelct), 0.5f);
+        }
+        else if (choice == 1 && OnlineManager.Instance.IsMasterClient)
+        {
+            Player2UIForP1.SetActive(true);
+            if (StartRoomButton != null) StartRoomButton.interactable = isP2Ready;
         }
     }
 
@@ -241,12 +295,18 @@ public class LobbyGameMatch : MonoBehaviour
 
     private void MoveToScene_CharacterSelct()
     {
+        if (OnlineManager.Instance.ActivePlayerCount != 2)
+        {
+            isSceneTransitionScheduled = false;
+            return;
+        }
+
         if (OnlineManager.Instance.IsMasterClient)
         {
             OnlineManager.Instance.CloseSession();
         }
-        if (OnlineManager.Instance.Session != null)
-            OnlineManager.Instance.Session.RPC_MoveScene();
+
+        HandleMoveSceneRequested();
     }
 
     private void HandleMoveSceneRequested()

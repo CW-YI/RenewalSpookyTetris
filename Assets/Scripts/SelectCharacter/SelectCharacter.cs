@@ -75,6 +75,10 @@ public class SelectCharacter : MonoBehaviour
     private bool timerOn = false;
     [SerializeField] private Sprite[] CountDownImages;
     private bool hasSelectedChar = false;
+    private bool buttonsInitialized = false;
+
+    private const int SelectMessage = 1;
+    private const int ReadyMessage = 2;
 
     #region info UI
     [SerializeField] private GameObject P1_infoUI;
@@ -96,38 +100,21 @@ public class SelectCharacter : MonoBehaviour
 
     void Start()
     {
-        if (OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient && !hasSelectedChar)
-            Session?.RPC_SelectChar_Start();
+        Invoke(nameof(StartCharacterSelect), 1f);
     }
 
     private void OnEnable()
     {
-        if (OnlineManager.Instance != null) OnlineManager.Instance.OnDisconnectedEvent += HandleDisconnected;
-
-        if (Session == null) return;
-
-        Session.OnSelectCharStartRequested += HandleStartCharacterSelectRequested;
-        Session.OnSelectCharPlayer1Selected += HandlePlayer1Selected;
-        Session.OnSelectCharPlayer2Selected += HandlePlayer2Selected;
-        Session.OnSelectCharPlayer1NameChanged += HandlePlayer1NameChange;
-        Session.OnSelectCharPlayer2NameChanged += HandlePlayer2NameChange;
-        Session.OnSelectCharPlayer1ToReady += HandlePlayer1ToReady;
-        Session.OnSelectCharPlayer2ToReady += HandlePlayer2ToReady;
+        if (OnlineManager.Instance == null) return;
+        OnlineManager.Instance.OnDisconnectedEvent += HandleDisconnected;
+        OnlineManager.Instance.OnCharacterSelectState += HandleCharacterSelectState;
     }
 
     private void OnDisable()
     {
-        if (OnlineManager.Instance != null) OnlineManager.Instance.OnDisconnectedEvent -= HandleDisconnected;
-
-        if (Session == null) return;
-
-        Session.OnSelectCharStartRequested -= HandleStartCharacterSelectRequested;
-        Session.OnSelectCharPlayer1Selected -= HandlePlayer1Selected;
-        Session.OnSelectCharPlayer2Selected -= HandlePlayer2Selected;
-        Session.OnSelectCharPlayer1NameChanged -= HandlePlayer1NameChange;
-        Session.OnSelectCharPlayer2NameChanged -= HandlePlayer2NameChange;
-        Session.OnSelectCharPlayer1ToReady -= HandlePlayer1ToReady;
-        Session.OnSelectCharPlayer2ToReady -= HandlePlayer2ToReady;
+        if (OnlineManager.Instance == null) return;
+        OnlineManager.Instance.OnDisconnectedEvent -= HandleDisconnected;
+        OnlineManager.Instance.OnCharacterSelectState -= HandleCharacterSelectState;
     }
 
     void HandleStartCharacterSelectRequested()
@@ -138,12 +125,15 @@ public class SelectCharacter : MonoBehaviour
 
     void StartCharacterSelect()
     {
+        if (timerOn) return;
         timerOn = true;
         LoadingScreen.SetActive(false);
         CharacterButtonArray();
     }
     private void CharacterButtonArray()
     {
+        if (buttonsInitialized) return;
+        buttonsInitialized = true;
         for (int i = 0; i < characterButtons.Length; i++)
         {
             int index = i;
@@ -157,15 +147,35 @@ public class SelectCharacter : MonoBehaviour
 
         if (OnlineManager.Instance.IsMasterClient && !sceneMove)
         {
-            Session?.RPC_SelectChar_Player1Selected(buttonIndex);
-            Session?.RPC_SelectChar_Player1NameChange(buttonIndex);
+            OnlineManager.Instance.SendCharacterSelectState(SelectMessage, 1, buttonIndex);
             Player1Info(buttonIndex);
         }
         else if (!OnlineManager.Instance.IsMasterClient && !sceneMove)
         {
-            Session?.RPC_SelectChar_Player2Selected(buttonIndex);
-            Session?.RPC_SelectChar_Player2NameChange(buttonIndex);
+            OnlineManager.Instance.SendCharacterSelectState(SelectMessage, 2, buttonIndex);
             Player2Info(buttonIndex);
+        }
+    }
+
+    private void HandleCharacterSelectState(int messageType, int playerSlot, int value)
+    {
+        if (messageType == SelectMessage && value >= 0 && value < characterButtons.Length)
+        {
+            if (playerSlot == 1)
+            {
+                HandlePlayer1Selected(value);
+                HandlePlayer1NameChange(value);
+            }
+            else if (playerSlot == 2)
+            {
+                HandlePlayer2Selected(value);
+                HandlePlayer2NameChange(value);
+            }
+        }
+        else if (messageType == ReadyMessage)
+        {
+            if (playerSlot == 1) SetPlayer1Ready(value != 0);
+            else if (playerSlot == 2) SetPlayer2Ready(value != 0);
         }
     }
 
@@ -273,6 +283,7 @@ public class SelectCharacter : MonoBehaviour
             else
             {
                 TimerText.text = "0";
+                timerOn = false;
                 ChoiceRandomCharacter();
             }
         }
@@ -305,28 +316,38 @@ public class SelectCharacter : MonoBehaviour
 
         if (OnlineManager.Instance.IsMasterClient)
         {
-            if (!player1_ready) readyButtonText.text = "Unready";
-            else readyButtonText.text = "Ready";
-            Session?.RPC_SelectChar_Player1ToReady();
+            OnlineManager.Instance.SendCharacterSelectState(ReadyMessage, 1, player1_ready ? 0 : 1);
         }
         else if (!OnlineManager.Instance.IsMasterClient)
         {
-            if (!player2_ready) readyButtonText.text = "Unready";
-            else readyButtonText.text = "Ready";
-            Session?.RPC_SelectChar_Player2ToReady();
+            OnlineManager.Instance.SendCharacterSelectState(ReadyMessage, 2, player2_ready ? 0 : 1);
         }
     }
 
     void HandlePlayer1ToReady()
     {
-        player1_ready = !player1_ready;
-        player1Ready.SetActive(player1_ready);
+        SetPlayer1Ready(!player1_ready);
     }
 
     void HandlePlayer2ToReady()
     {
-        player2_ready = !player2_ready;
-        player2Ready.SetActive(player2_ready);
+        SetPlayer2Ready(!player2_ready);
+    }
+
+    private void SetPlayer1Ready(bool ready)
+    {
+        player1_ready = ready;
+        player1Ready.SetActive(ready);
+        if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
+            readyButtonText.text = ready ? "Unready" : "Ready";
+    }
+
+    private void SetPlayer2Ready(bool ready)
+    {
+        player2_ready = ready;
+        player2Ready.SetActive(ready);
+        if (OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient)
+            readyButtonText.text = ready ? "Unready" : "Ready";
     }
 
     private IEnumerator StartGameMatchCountdown()
@@ -363,18 +384,20 @@ public class SelectCharacter : MonoBehaviour
 
     private void ChoiceRandomCharacter()
     {
+        if (sceneMove) return;
+        timerOn = false;
         sceneMove = true;
         string[] characters = { "Ghost", "Mummy", "Puppeteer", "Witch" };
 
         if (Player1Character == "Random" || Player1Character == "Zombie" || Player1Character == "Goblin" || Player1Character == "Dracula")
         {
-            int index = Random.Range(0, characters.Length);
+            int index = GetDeterministicRandomIndex(1, characters.Length);
             Player1Character = characters[index];
             Debug.Log(Player1Character);
         }
         if (Player2Character == "Random" || Player2Character == "Zombie" || Player2Character == "Goblin" || Player2Character == "Dracula")
         {
-            int index = Random.Range(0, characters.Length);
+            int index = GetDeterministicRandomIndex(2, characters.Length);
             Player2Character = characters[index];
             Debug.Log(Player2Character);
         }
@@ -389,9 +412,15 @@ public class SelectCharacter : MonoBehaviour
         }
 
         // 두 캐릭터 선택 결과를 모두에게 전파 -> 다음 씬의 StartGameMatch가 이 값을 구독해서 사용함
-        Session?.RPC_SetPlayer1Character(Player1Character);
-        Session?.RPC_SetPlayer2Character(Player2Character);
-
         MovetoNextScene();
+    }
+
+    private int GetDeterministicRandomIndex(int playerSlot, int count)
+    {
+        string sessionName = OnlineManager.Instance?.Runner?.SessionInfo.Name ?? "offline";
+        int hash = playerSlot * 397;
+        for (int i = 0; i < sessionName.Length; i++)
+            hash = unchecked(hash * 31 + sessionName[i]);
+        return (hash & int.MaxValue) % count;
     }
 }

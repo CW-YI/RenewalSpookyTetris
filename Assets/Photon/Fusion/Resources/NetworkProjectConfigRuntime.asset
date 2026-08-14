@@ -1,0 +1,249 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1637150001, guid: e725a070cec140c4caffb81624c8c787, type: 3}
+  m_Name: NetworkProjectConfigRuntime
+  m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkProjectConfigAsset
+  Config:
+    Version: 1
+    TypeId: NetworkProjectConfig
+    HubMode: 1
+    PeerMode: 0
+    LagCompensation:
+      Enabled: 0
+      HitboxBufferLengthInMs: 200
+      HitboxDefaultCapacity: 512
+      CachedStaticCollidersSize: 64
+    PhysicsForecast: 0
+    EnqueueIncompleteSynchronousSpawns: 0
+    InvokeRenderMode: 1
+    NetworkIdIsObjectName: 0
+    HideNetworkObjectInactivityGuard: 0
+    AllowClientServerModesInWebGL: 0
+    AllowMasterClientReassignRequest: 0
+    MasterClientRequestReassignThreshold: 2
+    ClientsRecordFrameAndPacketTimingTraces: 0
+    Simulation:
+      InputDataWordCount: 0
+      ReplicationFeatures: 0
+      InterestManagementConfig:
+        AreaOfInterestCellSize: 32
+        AreaOfInterestCellGridSize: {x: 1024, y: 1024, z: 1024}
+      InputTransferMode: 0
+      SimulationUpdateTimeMode: 0
+      PlayerCount: 10
+      TickRateSelection:
+        Client: 0
+        ClientSendInterval: 0
+        ServerTickInterval: 0
+        ServerSendInterval: 0
+        ClientSendIndex: 0
+        ServerIndex: 0
+        ServerSendIndex: 0
+    TimeSync:
+      StateReceiveBufferSettings: 0
+      MaxLateSnapshots: 5
+      RedundantSnapshots: 1
+      StateReceiveBufferDelayAdded: 0
+      StateReceiveBufferDelayAddedUnit: 0
+      InputReceiveBufferSettings: 0
+      MaxLateInputs: 5
+      RedundantInputs: 1
+      InputReceiveBufferDelayAdded: 0
+      InputReceiveBufferDelayAddedUnit: 0
+      InputDelaySettings: 0
+      MinimumInputDelay: 0
+      MinimumInputDelayUnit: 0
+      ClientsCanAddInputDelayToLimitResims: 0
+      ClientMaxResimsPerFrame: -1
+    Network:
+      ConnectionTimeout: 10
+      ConnectionShutdownTime: 1
+      ReliableDataTransferModes: 3
+    HostMigration:
+      EnableAutoUpdate: 0
+      UpdateDelay: 10
+    EncryptionConfig:
+      EnableEncryption: 0
+    NetworkConditions:
+      Enabled: 0
+      DelayShape: 0
+      DelayMin: 0.15
+      DelayMax: 0.15
+      DelayPeriod: 0
+      DelayThreshold: 0
+      AdditionalJitter: 0.05
+      LossChanceShape: 0
+      LossChanceMin: 0.05
+      LossChanceMax: 0.05
+      LossChanceThreshold: 0
+      LossChancePeriod: 0
+      AdditionalLoss: 0
+    Heap:
+      PageShift: 15
+      PageCount: 256
+      GlobalsSize: 0
+    AssembliesToWeave:
+    - Assembly-CSharp
+    - Assembly-CSharp-firstpass
+    UseSerializableDictionary: 1
+    NullChecksForNetworkedProperties: 1
+    CheckRpcAttributeUsage: 0
+    CheckNetworkedPropertiesBeingEmpty: 0
+  Prefabs:
+  - rid: 1000
+  - rid: 1001
+  - rid: 1002
+  - rid: 1003
+  - rid: 1004
+  - rid: 1005
+  - rid: 1006
+  - rid: 1007
+  - rid: 1008
+  - rid: 1009
+  - rid: 1010
+  - rid: 1011
+  - rid: 1012
+  - rid: 1013
+  - rid: 1014
+  - rid: 1015
+  PrefabOptions:
+    UnloadPrefabOnReleasingLastInstance: 0
+    UnloadUnusedPrefabsOnShutdown: 0
+  BehaviourMeta:
+  - Type:
+      AssemblyQualifiedName: Fusion.HitboxRoot, Fusion.Runtime, Version=2.1.1.0,
+        Culture=neutral, PublicKeyToken=null
+    ExecutionOrder: -2000
+  - Type:
+      AssemblyQualifiedName: Fusion.NetworkTransform, Fusion.Runtime, Version=2.1.1.0,
+        Culture=neutral, PublicKeyToken=null
+    ExecutionOrder: -1400
+  - Type:
+      AssemblyQualifiedName: Fusion.NetworkMecanimAnimator, Fusion.Runtime, Version=2.1.1.0,
+        Culture=neutral, PublicKeyToken=null
+    ExecutionOrder: 600
+  references:
+    version: 2
+    RefIds:
+    - rid: 1000
+      type: {class: NetworkPrefabSourceResource, ns: Fusion, asm: Fusion.Unity}
+      data:
+        ResourcePath: Player_2/Player2_J-Tetromino
+        SubObjectName: 
+        AssetGuid:
+          RawGuidValue: f107da78f76c4944398d8bf3f3e53de3
+        AssetPath: Assets/Prefabs/Resources/Player_2/Player2_J-Tetromino.prefab
+    - rid: 1001
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 309702768097170303, guid: 9f8904049fa33dc41aba5b8c146653b5, type: 3}
+        AssetGuid:
+          RawGuidValue: 9f8904049fa33dc41aba5b8c146653b5
+        AssetPath: Assets/Prefabs/SeesionSync.prefab
+    - rid: 1002
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 4487566164424564641, guid: 184ce9d2968adc84aa4fa8df7ef399b9, type: 3}
+        AssetGuid:
+          RawGuidValue: 184ce9d2968adc84aa4fa8df7ef399b9
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 1/Player1_I-Tetromino.prefab
+    - rid: 1003
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 6221376599137344909, guid: 2303262cb7ead044581aad51a407c335, type: 3}
+        AssetGuid:
+          RawGuidValue: 2303262cb7ead044581aad51a407c335
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 1/Player1_J-Tetromino.prefab
+    - rid: 1004
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 6063222915387800389, guid: e314845274e6596498779bbf9aa37768, type: 3}
+        AssetGuid:
+          RawGuidValue: e314845274e6596498779bbf9aa37768
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 1/Player1_L-Tetromino.prefab
+    - rid: 1005
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 3237602735476357925, guid: 667079b21a76cfa41a0f0b01e52b7198, type: 3}
+        AssetGuid:
+          RawGuidValue: 667079b21a76cfa41a0f0b01e52b7198
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 1/Player1_O-Tetromino.prefab
+    - rid: 1006
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 6348810094636765049, guid: f4f3f3f0e42b07d439daa6945551a7a8, type: 3}
+        AssetGuid:
+          RawGuidValue: f4f3f3f0e42b07d439daa6945551a7a8
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 1/Player1_S-Tetromino.prefab
+    - rid: 1007
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 6859963265830290225, guid: accb33b375bfe1048bad274cd5d398b0, type: 3}
+        AssetGuid:
+          RawGuidValue: accb33b375bfe1048bad274cd5d398b0
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 1/Player1_T-Tetromino.prefab
+    - rid: 1008
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 3724865097201942683, guid: b55a1767d8999e2478fae275c3a8e1a0, type: 3}
+        AssetGuid:
+          RawGuidValue: b55a1767d8999e2478fae275c3a8e1a0
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 1/Player1_Z-Tetromino.prefab
+    - rid: 1009
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 4487566164424564641, guid: d7269e337becd5849841fcede6a22c47, type: 3}
+        AssetGuid:
+          RawGuidValue: d7269e337becd5849841fcede6a22c47
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 2/Player2_I-Tetromino.prefab
+    - rid: 1010
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 6221376599137344909, guid: ee9fa02ed6b0311498f9cc2fb8799575, type: 3}
+        AssetGuid:
+          RawGuidValue: ee9fa02ed6b0311498f9cc2fb8799575
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 2/Player2_J-Tetromino.prefab
+    - rid: 1011
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 6063222915387800389, guid: 7ae8930b34977c94a90ad3baba8e9054, type: 3}
+        AssetGuid:
+          RawGuidValue: 7ae8930b34977c94a90ad3baba8e9054
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 2/Player2_L-Tetromino.prefab
+    - rid: 1012
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 3237602735476357925, guid: 79db3fd873ab6f142b84ad1cf430340e, type: 3}
+        AssetGuid:
+          RawGuidValue: 79db3fd873ab6f142b84ad1cf430340e
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 2/Player2_O-Tetromino.prefab
+    - rid: 1013
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 6348810094636765049, guid: 908d2282c7c4f3b4ab30232b61455c34, type: 3}
+        AssetGuid:
+          RawGuidValue: 908d2282c7c4f3b4ab30232b61455c34
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 2/Player2_S-Tetromino.prefab
+    - rid: 1014
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 6859963265830290225, guid: 9412c124d24a2644588da27f98bcaaad, type: 3}
+        AssetGuid:
+          RawGuidValue: 9412c124d24a2644588da27f98bcaaad
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 2/Player2_T-Tetromino.prefab
+    - rid: 1015
+      type: {class: NetworkPrefabSourceStaticLazy, ns: Fusion, asm: Fusion.Unity}
+      data:
+        Object: {fileID: 3724865097201942683, guid: 9662259f64c811942b7c03aa58d574fd, type: 3}
+        AssetGuid:
+          RawGuidValue: 9662259f64c811942b7c03aa58d574fd
+        AssetPath: Assets/Prefabs/Tetrominos/Original/Player 2/Player2_Z-Tetromino.prefab

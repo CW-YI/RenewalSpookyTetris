@@ -67,6 +67,10 @@ public class StartGameMatch : MonoBehaviour
     // 바로 열어서 Play 했을 때). 그래서 "이미 연결되어 있으면 즉시" + "연결이 나중에
     // 끝나면 이벤트로" 두 경로를 모두 처리하도록 바꿨고, hasStartedFlow로 중복 실행을 막습니다.
     private bool hasStartedFlow = false;
+    private bool hasPlayer1Character = false;
+    private bool hasPlayer2Character = false;
+    private bool gameCountdownScheduled = false;
+    private const int GameCharacterMessage = 20;
 
     private void OnEnable()
     {
@@ -93,7 +97,12 @@ public class StartGameMatch : MonoBehaviour
     private void SubscribeToOnlineManager()
     {
         OnlineManager.Instance.OnConnectedToSession += HandleConnected;
-        SubscribeSession();
+        OnlineManager.Instance.OnCharacterSelectState += HandleGameState;
+
+        if (OnlineManager.Instance.TryGetReliableState(GameCharacterMessage, 1, out int player1State))
+            HandleGameState(GameCharacterMessage, 1, player1State);
+        if (OnlineManager.Instance.TryGetReliableState(GameCharacterMessage, 2, out int player2State))
+            HandleGameState(GameCharacterMessage, 2, player2State);
 
         Debug.Log($"[StartGameMatch] SubscribeToOnlineManager: IsConnected={OnlineManager.Instance.IsConnected}");
         // 이전 씬(로비/캐릭터선택)을 거쳐 들어온 경우처럼 이미 연결이 끝나있는 상태라면
@@ -105,7 +114,7 @@ public class StartGameMatch : MonoBehaviour
     {
         if (OnlineManager.Instance == null) return;
         OnlineManager.Instance.OnConnectedToSession -= HandleConnected;
-        UnsubscribeSession();
+        OnlineManager.Instance.OnCharacterSelectState -= HandleGameState;
     }
 
     private void SubscribeSession()
@@ -182,12 +191,37 @@ public class StartGameMatch : MonoBehaviour
         // OnlineManager.LocalSelectedCharacterName에 로컬에서 고른 캐릭터 이름을 담아두는
         // 방식으로 바꿨습니다.
         string localCharacterName = OnlineManager.LocalSelectedCharacterName;
+        int characterIndex = Array.IndexOf(characterNames, localCharacterName);
+        if (characterIndex < 0 || characterIndex >= characterNames.Length) characterIndex = 7;
+        int playerSlot = OnlineManager.Instance.IsMasterClient ? 1 : 2;
+        OnlineManager.Instance.SendCharacterSelectState(GameCharacterMessage, playerSlot, characterIndex);
+    }
 
-        if (OnlineManager.Instance.IsMasterClient) OnlineManager.Instance.Session.RPC_SetPlayer1Character(localCharacterName);
-        else OnlineManager.Instance.Session.RPC_SetPlayer2Character(localCharacterName);
+    private void HandleGameState(int messageType, int playerSlot, int value)
+    {
+        if (messageType != GameCharacterMessage || value < 0 || value >= characterNames.Length) return;
 
+        if (playerSlot == 1)
+        {
+            FindCharacterIndex_Player1(characterNames[value]);
+            hasPlayer1Character = true;
+        }
+        else if (playerSlot == 2)
+        {
+            FindCharacterIndex_Player2(characterNames[value]);
+            hasPlayer2Character = true;
+        }
+
+        TryStartOnlineGame();
+    }
+
+    private void TryStartOnlineGame()
+    {
+        if (!hasPlayer1Character || !hasPlayer2Character || gameCountdownScheduled) return;
+        gameCountdownScheduled = true;
         VsStart.SetActive(true);
-        Invoke(nameof(WaitForStart), 2f);
+        Debug.Log("[StartGameMatch] Both character states received. Starting game countdown.");
+        Invoke(nameof(CreateGrid), 2f);
     }
 
     /// <summary>
@@ -208,7 +242,7 @@ public class StartGameMatch : MonoBehaviour
 
     void WaitForStart()
     {
-        if (!OnlineManager.Instance.IsMasterClient) OnlineManager.Instance.Session.RPC_CreateGrid();
+        TryStartOnlineGame();
     }
 
     void CreateGrid()

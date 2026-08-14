@@ -2337,6 +2337,7 @@ MonoBehaviour:
   WrongCodeText: {fileID: 423680292}
   Player2UIForP1: {fileID: 2016718746}
   RoomCodeText: {fileID: 357501193}
+  StartRoomButton: {fileID: 1745860391}
   roomNameInput: {fileID: 55554963}
   transition: {fileID: 11400000, guid: c9f7b34f761c5c342ada8a4b2ab7a716, type: 2}
 --- !u!114 &324193328

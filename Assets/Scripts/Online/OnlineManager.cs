@@ -57,8 +57,11 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     public event Action<PlayerRef> OnPlayerJoinedSession;
     public event Action<PlayerRef> OnPlayerLeftSession;
     public event Action OnSessionAvailable;
+    public event Action<int, int, int> OnCharacterSelectState;
 
     private int startRequestVersion;
+    private int reliableMessageSequence;
+    private readonly Dictionary<int, int> reliableStateCache = new Dictionary<int, int>();
 
     private void Awake()
     {
@@ -93,6 +96,7 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     public async void StartSharedSession(string sessionName, bool mustExist = false)
     {
         int requestVersion = ++startRequestVersion;
+        bool isQuickMatch = string.IsNullOrWhiteSpace(sessionName);
         IsLocalTestMode = false;
 
         if (Runner != null)
@@ -102,6 +106,7 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         Session = null;
+        reliableStateCache.Clear();
         NetworkRunner runner = CreateRunner();
 
         var args = new StartGameArgs
@@ -110,13 +115,31 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
             SessionName = string.IsNullOrEmpty(sessionName) ? null : sessionName,
             PlayerCount = 2,
             EnableClientSessionCreation = !mustExist,
+            Config = GetNetworkConfig(),
         };
 
+        Debug.Log($"[OnlineManager] 세션 요청: mode={(isQuickMatch ? "QuickMatch" : mustExist ? "JoinByCode" : "CreateByCode")}, name={args.SessionName ?? "<random>"}");
         var result = await runner.StartGame(args);
         if (requestVersion != startRequestVersion || this == null) return;
 
+        // Shared mode's random join returns GameNotFound when there is no waiting
+        // session. Quick Match must then create a visible session and wait for the
+        // next random-join player. Named room entry must never use this fallback.
+        if (!result.Ok && isQuickMatch && result.ShutdownReason == ShutdownReason.GameNotFound)
+        {
+            Session = null;
+            runner = CreateRunner();
+            args.SessionName = $"quick-{Guid.NewGuid():N}";
+            args.EnableClientSessionCreation = true;
+
+            Debug.Log($"[OnlineManager] Quick Match 대기 방 생성: {args.SessionName}");
+            result = await runner.StartGame(args);
+            if (requestVersion != startRequestVersion || this == null) return;
+        }
+
         if (result.Ok)
         {
+            Debug.Log($"[OnlineManager] 세션 연결 성공: name={runner.SessionInfo.Name}, region={runner.SessionInfo.Region}, master={runner.IsSharedModeMasterClient}");
             TrySpawnSessionSync();
             OnConnectedToSession?.Invoke();
         }
@@ -198,11 +221,24 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     private NetworkRunner CreateRunner()
     {
         var runnerObject = new GameObject("NetworkRunner");
-        runnerObject.transform.SetParent(transform, false);
+        DontDestroyOnLoad(runnerObject);
         Runner = runnerObject.AddComponent<NetworkRunner>();
         Runner.ProvideInput = true;
         Runner.AddCallbacks(this);
         return Runner;
+    }
+
+    private NetworkProjectConfig GetNetworkConfig()
+    {
+        // Load the imported .fusion asset directly so the main editor and every MPPM
+        // virtual player use the exact same prefab catalogue and prefab IDs.
+        var configAsset = Resources.Load<NetworkProjectConfigAsset>("NetworkProjectConfigRuntime");
+        if (configAsset == null)
+            configAsset = Resources.Load<NetworkProjectConfigAsset>("NetworkProjectConfig");
+        if (configAsset == null)
+            throw new InvalidOperationException("Fusion NetworkProjectConfig 리소스를 로드할 수 없습니다.");
+
+        return configAsset.Config;
     }
 
     public void RegisterSession(SessionSync session)
@@ -244,6 +280,27 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     public bool IsMasterClient => IsLocalTestMode || (Runner != null && Runner.IsSharedModeMasterClient);
     public int ActivePlayerCount => Runner != null ? Runner.ActivePlayers.Count() : 0;
 
+    public void SendCharacterSelectState(int messageType, int playerSlot, int value)
+    {
+        if (Runner == null || !Runner.IsRunning) return;
+
+        reliableStateCache[messageType * 10 + playerSlot] = value;
+        OnCharacterSelectState?.Invoke(messageType, playerSlot, value);
+
+        byte[] payload = { 1, (byte)messageType, (byte)playerSlot, (byte)value };
+        foreach (PlayerRef player in Runner.ActivePlayers)
+        {
+            if (player == Runner.LocalPlayer) continue;
+            var key = ReliableKey.FromInts(0x4353454C, ++reliableMessageSequence, messageType, playerSlot);
+            Runner.SendReliableDataToPlayer(player, key, payload);
+        }
+    }
+
+    public bool TryGetReliableState(int messageType, int playerSlot, out int value)
+    {
+        return reliableStateCache.TryGetValue(messageType * 10 + playerSlot, out value);
+    }
+
     #region INetworkRunnerCallbacks
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
@@ -266,7 +323,12 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     public void OnSceneLoadStart(NetworkRunner runner) { }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
-    public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data) { }
+    public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data)
+    {
+        if (data.Length != 4 || data[0] != 1) return;
+        reliableStateCache[data[1] * 10 + data[2]] = data[3];
+        OnCharacterSelectState?.Invoke(data[1], data[2], data[3]);
+    }
     public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
     #endregion
 }

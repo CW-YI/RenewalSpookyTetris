@@ -72,39 +72,7 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
             return;
         }
 
-        GameObject nextTetromino;
-
-        // Single 모드는 네트워크 복제가 필요 없다. 이 프리팹들에는 예전 PUN 컴포넌트가
-        // 남아 있어 Fusion의 Runner.Spawn 대상으로 사용할 수 없으므로 로컬 생성한다.
-        if (OnlineManager.IsLocalTestMode)
-        {
-            nextTetromino = Instantiate(prefab, Vector3.zero, Quaternion.identity);
-        }
-        else
-        {
-            NetworkObject prefabNetworkObject = prefab.GetComponent<NetworkObject>();
-            if (prefabNetworkObject == null)
-            {
-                Debug.LogError($"[Player1_TetrominoSpawner] '{prefab.name}' (index {currentIndex}) 프리팹에 Fusion NetworkObject 컴포넌트가 없습니다.");
-                return;
-            }
-
-            if (OnlineManager.Instance == null || OnlineManager.Instance.Runner == null)
-            {
-                Debug.LogError("[Player1_TetrominoSpawner] OnlineManager 또는 Runner가 아직 준비되지 않았습니다.");
-                return;
-            }
-
-            NetworkObject spawned = OnlineManager.Instance.Runner.Spawn(
-                prefabNetworkObject, Vector3.zero, Quaternion.identity);
-            if (spawned == null)
-            {
-                Debug.LogError($"[Player1_TetrominoSpawner] '{prefab.name}' 스폰에 실패했습니다 (Runner.Spawn이 null 반환).");
-                return;
-            }
-
-            nextTetromino = spawned.gameObject;
-        }
+        GameObject nextTetromino = Instantiate(prefab, Vector3.zero, Quaternion.identity);
 
         nextTetromino.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
         nextTetromino.GetComponent<Player1_TetrisBlock>().enabled = false;

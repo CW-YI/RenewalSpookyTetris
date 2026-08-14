@@ -256,6 +256,13 @@ namespace Fusion.Editor {
     // NB: ^H -> forces Ctrl+H on Mac. We don't want to use Cmd-H as this is the OS-level Hide shortcut
     [MenuItem("Tools/Fusion/Fusion Hub ^H", false, (int)FusionEditorMenuPriority.TOP)]
     public static void Open() {
+      // MPPM clones have a read-only AssetDatabase. The main editor owns global
+      // Fusion asset creation; trying to create it in a clone causes an import
+      // exception and can prevent the clone Game view from initializing.
+      if (FusionMppm.Status == FusionMppmStatus.VirtualInstance) {
+        return;
+      }
+
       FusionGlobalScriptableObjectUtils.EnsureAssetExists<NetworkProjectConfigAsset>();
       FusionGlobalScriptableObjectUtils.EnsureAssetExists<PhotonAppSettings>();
       
