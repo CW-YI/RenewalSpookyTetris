@@ -100,6 +100,22 @@ public class Mummy : MonoBehaviour
     {
         if (OnlineManager.Instance == null) return;
 
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (LocalTwoPlayerMode.IsCharacter(1, "Mummy"))
+            {
+                Session?.RPC_Mummy_BlockGrid(1);
+                Session?.RPC_Mummy_SetBoolAsTrueP1();
+            }
+            if (LocalTwoPlayerMode.IsCharacter(2, "Mummy"))
+            {
+                Session?.RPC_Mummy_BlockGrid(2);
+                Session?.RPC_Mummy_SetBoolAsTrueP2();
+            }
+            hasInitialized = true;
+            return;
+        }
+
         if (OnlineManager.LocalSelectedCharacterName != "Mummy")
         {
             hasInitialized = true;
@@ -196,6 +212,21 @@ public class Mummy : MonoBehaviour
     {
         if (OnlineManager.Instance == null) return;
 
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(1)) && LocalTwoPlayerMode.IsCharacter(1, "Mummy") && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
+            {
+                Session?.RPC_Mummy_ActiveAbilityRequested(1);
+                animator_p1.SetTrigger("Attack");
+            }
+            if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(2)) && LocalTwoPlayerMode.IsCharacter(2, "Mummy") && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
+            {
+                Session?.RPC_Mummy_ActiveAbilityRequested(2);
+                animator_p2.SetTrigger("Attack");
+            }
+            return;
+        }
+
         if (Input.GetKeyDown(KeyCode.A))
         {
             if (OnlineManager.Instance.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
@@ -219,16 +250,19 @@ public class Mummy : MonoBehaviour
 
     void HandleMummyActiveAbilityRequested(int player)
     {
-        if (player == 1 && !OnlineManager.Instance.IsMasterClient) return;
-        if (player == 2 && OnlineManager.Instance.IsMasterClient) return;
-        StartCoroutine(Mummy_ActiveAbility());
+        if (!LocalTwoPlayerMode.IsActive)
+        {
+            if (player == 1 && !OnlineManager.Instance.IsMasterClient) return;
+            if (player == 2 && OnlineManager.Instance.IsMasterClient) return;
+        }
+        StartCoroutine(Mummy_ActiveAbility(player));
     }
 
-    private IEnumerator Mummy_ActiveAbility()
+    private IEnumerator Mummy_ActiveAbility(int requestedPlayer)
     {
-        if (OnlineManager.Instance.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
+        if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 1 : OnlineManager.Instance.IsMasterClient) && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
-            if (OnlineManager.LocalSelectedCharacterName == "Mummy")
+            if (LocalTwoPlayerMode.IsCharacter(1, "Mummy"))
             {
                 Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
                 gameCharacter.player1_currentSkillGauge = 0f;
@@ -245,9 +279,9 @@ public class Mummy : MonoBehaviour
                 Session?.RPC_Mummy_DestroyBlocks(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.highestHeight);
             }
         }
-        else if (!OnlineManager.Instance.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
+        else if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 2 : !OnlineManager.Instance.IsMasterClient) && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
         {
-            if (OnlineManager.LocalSelectedCharacterName == "Mummy")
+            if (LocalTwoPlayerMode.IsCharacter(2, "Mummy"))
             {
                 Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
 

@@ -514,7 +514,7 @@ GameObject:
   - component: {fileID: 2101171963275299924}
   m_Layer: 7
   m_Name: Player2_I-Tetromino
-  m_TagString: Untagged
+  m_TagString: I
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0

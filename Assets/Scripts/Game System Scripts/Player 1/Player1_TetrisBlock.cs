@@ -161,7 +161,7 @@ public class Player1_TetrisBlock : TetrisBlock
 
     void MoveTetrominoes_Player1() //낙하 관련 함수
     {
-        if (Input.GetKey(KeyCode.LeftArrow)) // 왼쪽 방향키로 이동
+        if (Input.GetKey(PlayerLeftKey)) // 왼쪽 이동
         {
             if (firstInput == true)
             {
@@ -183,7 +183,7 @@ public class Player1_TetrisBlock : TetrisBlock
             isLastMoveRotation = false;
             previousRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
         }
-        else if (Input.GetKey(KeyCode.RightArrow)) //오른쪽 방향키로 이동
+        else if (Input.GetKey(PlayerRightKey)) //오른쪽 이동
         {
             if (firstInput == true)
             {
@@ -204,28 +204,32 @@ public class Player1_TetrisBlock : TetrisBlock
             isLastMoveRotation = false;
             previousRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
         }
-        if (Input.GetKeyDown(KeyCode.UpArrow)) //위쪽 방향키로 회전
+        if (Input.GetKeyDown(PlayerRotateKey)) //회전
         {
             placementDelay_timer = 0;
             isValidPlacement = false;
 
+            Vector3 positionBeforeRotation = transform.position;
+            Quaternion rotationBeforeRotation = transform.rotation;
+
             transform.RotateAround(transform.TransformPoint(rotationPoint), new Vector3(0, 0, 1), -90);
             currentRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
+            Vector3 rotatedBasePosition = transform.position;
 
-            //0 --> -90, -90 --> 180, 180 --> 90, 90 --> 0
-
-            if ((!ValidMove(gameObject) || GroundCheck()) && !gameObject.CompareTag("I"))
+            if (ValidMove(gameObject) && !GroundCheck())
             {
+                isValidPlacement = true;
+            }
+            else
+            {
+                bool isITetromino = gameObject.CompareTag("I");
+                int transition = GetClockwiseRotationTransition(previousRotation, currentRotation);
                 for (int i = 0; i < 5; ++i)
                 {
-                    if (previousRotation == 0 && currentRotation == 270)
-                        transform.position += new Vector3(WallKick_Clockwise_x[0, i], WallKick_Clockwise_y[0, i], 0);
-                    else if (previousRotation == 270 && currentRotation == 180)
-                        transform.position += new Vector3(WallKick_Clockwise_x[1, i], WallKick_Clockwise_y[1, i], 0);
-                    else if (previousRotation == 180 && currentRotation == 90)
-                        transform.position += new Vector3(WallKick_Clockwise_x[2, i], WallKick_Clockwise_y[2, i], 0);
-                    else if (previousRotation == 90 && currentRotation == 0)
-                        transform.position += new Vector3(WallKick_Clockwise_x[3, i], WallKick_Clockwise_y[3, i], 0);
+                    if (transition < 0) break;
+                    int offsetX = isITetromino ? I_WallKick_Clockwise_x[transition, i] : WallKick_Clockwise_x[transition, i];
+                    int offsetY = isITetromino ? I_WallKick_Clockwise_y[transition, i] : WallKick_Clockwise_y[transition, i];
+                    transform.position = rotatedBasePosition + new Vector3(offsetX, offsetY, 0);
 
                     if (ValidMove(gameObject))
                     {
@@ -234,46 +238,18 @@ public class Player1_TetrisBlock : TetrisBlock
                     }
                 }
             }
-            if ((!ValidMove(gameObject) || GroundCheck()) && gameObject.CompareTag("I"))
-            {
-                for (int i = 0; i < 5; ++i)
-                {
-                    if (previousRotation == 0 && currentRotation == 270)
-                    {
-                        transform.position += new Vector3(I_WallKick_Clockwise_x[0, i], I_WallKick_Clockwise_y[0, i], 0);
-                    }
-                    else if (previousRotation == 270 && currentRotation == 180)
-                    {
-                        transform.position += new Vector3(I_WallKick_Clockwise_x[1, i], I_WallKick_Clockwise_y[1, i], 0);
-                    }
-                    else if (previousRotation == 180 && currentRotation == 90)
-                    {
-                        transform.position += new Vector3(I_WallKick_Clockwise_x[2, i], I_WallKick_Clockwise_y[2, i], 0);
-                    }
-                    else if (previousRotation == 90 && currentRotation == 0)
-                    {
-                        transform.position += new Vector3(I_WallKick_Clockwise_x[3, i], I_WallKick_Clockwise_y[3, i], 0);
-                    }
 
-                    if (ValidMove(gameObject))
-                    {
-                        isValidPlacement = true;
-                        break;
-                    }
-                }
-            }
-            else isValidPlacement = true;
-
-            if (!isValidPlacement) transform.RotateAround(transform.TransformPoint(rotationPoint), new Vector3(0, 0, 1), +90);
-            isLastMoveRotation = true;
+            if (!isValidPlacement) transform.SetPositionAndRotation(positionBeforeRotation, rotationBeforeRotation);
+            else previousRotation = currentRotation;
+            isLastMoveRotation = isValidPlacement;
         }
-        else if (Input.GetKeyUp(KeyCode.LeftArrow) || Input.GetKeyUp(KeyCode.RightArrow))
+        else if (Input.GetKeyUp(PlayerLeftKey) || Input.GetKeyUp(PlayerRightKey))
         {
             inputTimer = 0;
             firstInput = true;
         }
 
-        if (Time.time - previousTime > (Input.GetKey(KeyCode.DownArrow) ? fallTime / 10 : fallTime)) //아래 방향키 누르면 빨리 떨어짐
+        if (Time.time - previousTime > (Input.GetKey(PlayerSoftDropKey) ? fallTime / 10 : fallTime)) //빠르게 떨어짐
         {
             transform.position += new Vector3(0, -1, 0);
             if (!ValidMove(gameObject))
@@ -296,7 +272,7 @@ public class Player1_TetrisBlock : TetrisBlock
             previousTime = Time.time;
             isLastMoveRotation = false;
         }
-        if (Time.time - previousTime > (Input.GetKeyDown(KeyCode.Space) ? fallTime / 10 : fallTime))
+        if (Time.time - previousTime > (Input.GetKeyDown(PlayerHardDropKey) ? fallTime / 10 : fallTime))
         {
             while (ValidMove(gameObject))
             {
@@ -598,6 +574,15 @@ public class Player1_TetrisBlock : TetrisBlock
     }
     #endregion
 
+    private int GetClockwiseRotationTransition(int from, int to)
+    {
+        if (from == 0 && to == 270) return 0;
+        if (from == 270 && to == 180) return 1;
+        if (from == 180 && to == 90) return 2;
+        if (from == 90 && to == 0) return 3;
+        return -1;
+    }
+
     bool ValidMove(GameObject piece)
     {
         foreach (Transform children in piece.transform)
@@ -693,6 +678,11 @@ public class Player1_TetrisBlock : TetrisBlock
         else Destroy(gameObject);
     }
     private bool HasControlAuthority => OnlineManager.IsLocalTestMode || (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient);
+    private KeyCode PlayerLeftKey => LocalTwoPlayerMode.IsActive ? KeyCode.A : KeyCode.LeftArrow;
+    private KeyCode PlayerRightKey => LocalTwoPlayerMode.IsActive ? KeyCode.D : KeyCode.RightArrow;
+    private KeyCode PlayerRotateKey => LocalTwoPlayerMode.IsActive ? KeyCode.W : KeyCode.UpArrow;
+    private KeyCode PlayerSoftDropKey => LocalTwoPlayerMode.IsActive ? KeyCode.S : KeyCode.DownArrow;
+    private KeyCode PlayerHardDropKey => KeyCode.Space;
 
     bool IsGameOver()
     {

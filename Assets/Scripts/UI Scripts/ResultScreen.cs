@@ -73,7 +73,12 @@ public class ResultScreen : MonoBehaviour
             Debug.Log("player2win");
         }
 
-        if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            CalculateAndUpdateP1Values();
+            CalculateAndUpdateP2Values();
+        }
+        else if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
         {
             // Master client calculates P1 values
             CalculateAndUpdateP1Values();
@@ -172,6 +177,7 @@ public class ResultScreen : MonoBehaviour
 
     private void HandleDisconnected()
     {
+        if (LocalTwoPlayerMode.IsActive) return;
         Debug.Log("Fusion 세션 연결이 종료되었습니다.");
         SceneManager.LoadScene("MainMenu");
     }

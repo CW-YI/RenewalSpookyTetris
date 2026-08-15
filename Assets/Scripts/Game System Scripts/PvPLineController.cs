@@ -258,12 +258,12 @@ public class PvPLineController : MonoBehaviour
 
     void Player1_CheckAndAddGarbageLines()
     {
-        if (OnlineManager.Instance == null || !OnlineManager.Instance.IsMasterClient) return;
+        if (OnlineManager.Instance == null || (!LocalTwoPlayerMode.IsActive && !OnlineManager.Instance.IsMasterClient)) return;
         ApplyPendingGarbageForPlayer(1);
     }
     void Player2_CheckAndAddGarbageLines()
     {
-        if (OnlineManager.Instance == null || OnlineManager.Instance.IsMasterClient) return;
+        if (OnlineManager.Instance == null || (!LocalTwoPlayerMode.IsActive && OnlineManager.Instance.IsMasterClient)) return;
         ApplyPendingGarbageForPlayer(2);
     }
 

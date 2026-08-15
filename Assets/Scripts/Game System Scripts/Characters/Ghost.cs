@@ -101,12 +101,20 @@ public class Ghost : MonoBehaviour
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name == "OnlineTetris") initialized = false;
+        if (scene.name == "OnlineTetris" || scene.name == LocalTwoPlayerMode.GameScene) initialized = false;
     }
 
     private void Initialize()
     {
         if (OnlineManager.Instance == null) return;
+
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (LocalTwoPlayerMode.IsCharacter(1, "Ghost")) Session?.RPC_Ghost_SetBoolAsTrueP1();
+            if (LocalTwoPlayerMode.IsCharacter(2, "Ghost")) Session?.RPC_Ghost_SetBoolAsTrueP2();
+            pvpLineController = FindAnyObjectByType<PvPLineController>();
+            return;
+        }
 
         if (OnlineManager.Instance.IsMasterClient)
         {
@@ -156,7 +164,12 @@ public class Ghost : MonoBehaviour
 
         if (player1NumberOfRows == player2NumberOfRows && (player1NumberOfRows > 0 && player2NumberOfRows > 0))
         {
-            if (OnlineManager.Instance.IsMasterClient)
+            if (LocalTwoPlayerMode.IsActive)
+            {
+                if (LocalTwoPlayerMode.IsCharacter(1, "Ghost")) Session?.RPC_Ghost_AddRowToPlayer2();
+                if (LocalTwoPlayerMode.IsCharacter(2, "Ghost")) Session?.RPC_Ghost_AddRowToPlayer1();
+            }
+            else if (OnlineManager.Instance.IsMasterClient)
             {
                 if (OnlineManager.LocalSelectedCharacterName == "Ghost")
                 {
@@ -177,6 +190,13 @@ public class Ghost : MonoBehaviour
     private void Ghost_ActiveAbility()
     {
         if (OnlineManager.Instance == null) return;
+
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(1))) UseLocalActive(1);
+            if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(2))) UseLocalActive(2);
+            return;
+        }
 
         if (Input.GetKeyDown(KeyCode.A))
         {
@@ -227,6 +247,28 @@ public class Ghost : MonoBehaviour
         }
     }
 
+    private void UseLocalActive(int player)
+    {
+        if (!LocalTwoPlayerMode.IsCharacter(player, "Ghost") || pvpLineController == null) return;
+        float current = player == 1 ? gameCharacter.player1_currentSkillGauge : gameCharacter.player2_currentSkillGauge;
+        float maximum = player == 1 ? gameCharacter.player1_maxSkillGauge : gameCharacter.player2_maxSkillGauge;
+        int pending = player == 1 ? pvpLineController.rowsToAddPlayer1 : pvpLineController.rowsToAddPlayer2;
+        if (current < maximum || pending <= 0) return;
+
+        if (player == 1)
+        {
+            Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
+            Session?.RPC_Ghost_UseSkillOnPlayer2(pending);
+            animator_p1.SetTrigger("Attack");
+        }
+        else
+        {
+            Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
+            Session?.RPC_Ghost_UseSkillOnPlayer1(pending);
+            animator_p2.SetTrigger("Attack");
+        }
+    }
+
     #region player 1
     /// <summary>
     /// 플레이어 1이 상대방에게 보낼 예정인 줄 수를 설정하는 함수
@@ -247,14 +289,14 @@ public class Ghost : MonoBehaviour
         pvpLineController.rowsToAddPlayer1 += 1;
         player1NumberOfRows = 0;
         player2NumberOfRows = 0;
-        if (!OnlineManager.Instance.IsMasterClient) Session?.RPC_P1UpdateTrashGauge(pvpLineController.rowsToAddPlayer1);
+        if (LocalTwoPlayerMode.IsActive || !OnlineManager.Instance.IsMasterClient) Session?.RPC_P1UpdateTrashGauge(pvpLineController.rowsToAddPlayer1);
     }
     void HandleUseSkillOnPlayer2(int rows)
     {
         pvpLineController.rowsToAddPlayer1 = Mathf.Max(0, pvpLineController.rowsToAddPlayer1 - rows);
         pvpLineController.rowsToAddPlayer2 += rows;
         gameCharacter.ConsumeSkillGauge(1);
-        if (OnlineManager.Instance.IsMasterClient)
+        if (LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient)
         {
             Session?.RPC_P1UpdateTrashGauge(pvpLineController.rowsToAddPlayer1);
             Session?.RPC_P2UpdateTrashGauge(pvpLineController.rowsToAddPlayer2);
@@ -281,7 +323,7 @@ public class Ghost : MonoBehaviour
         pvpLineController.rowsToAddPlayer2 += 1;
         player1NumberOfRows = 0;
         player2NumberOfRows = 0;
-        if (OnlineManager.Instance.IsMasterClient) Session?.RPC_P2UpdateTrashGauge(pvpLineController.rowsToAddPlayer2);
+        if (LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient) Session?.RPC_P2UpdateTrashGauge(pvpLineController.rowsToAddPlayer2);
     }
 
     void HandleUseSkillOnPlayer1(int rows)
@@ -289,7 +331,7 @@ public class Ghost : MonoBehaviour
         pvpLineController.rowsToAddPlayer2 = Mathf.Max(0, pvpLineController.rowsToAddPlayer2 - rows);
         pvpLineController.rowsToAddPlayer1 += rows;
         gameCharacter.ConsumeSkillGauge(2);
-        if (!OnlineManager.Instance.IsMasterClient)
+        if (LocalTwoPlayerMode.IsActive || !OnlineManager.Instance.IsMasterClient)
         {
             Session?.RPC_P2UpdateTrashGauge(pvpLineController.rowsToAddPlayer2);
             Session?.RPC_P1UpdateTrashGauge(pvpLineController.rowsToAddPlayer1);

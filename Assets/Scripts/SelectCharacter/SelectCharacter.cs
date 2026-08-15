@@ -128,6 +128,7 @@ public class SelectCharacter : MonoBehaviour
         if (timerOn) return;
         timerOn = true;
         LoadingScreen.SetActive(false);
+        if (LocalTwoPlayerMode.IsActive) readyButtonText.text = "Player 1 Ready";
         CharacterButtonArray();
     }
     private void CharacterButtonArray()
@@ -143,6 +144,24 @@ public class SelectCharacter : MonoBehaviour
 
     void OnButtonClicked(int buttonIndex)
     {
+        if (LocalTwoPlayerMode.IsActive && !sceneMove)
+        {
+            if (player2_ready) return;
+            if (LocalTwoPlayerMode.SelectingPlayer == 1)
+            {
+                HandlePlayer1Selected(buttonIndex);
+                HandlePlayer1NameChange(buttonIndex);
+                Player1Info(buttonIndex);
+            }
+            else
+            {
+                HandlePlayer2Selected(buttonIndex);
+                HandlePlayer2NameChange(buttonIndex);
+                Player2Info(buttonIndex);
+            }
+            return;
+        }
+
         if (OnlineManager.Instance == null) return;
 
         if (OnlineManager.Instance.IsMasterClient && !sceneMove)
@@ -293,8 +312,16 @@ public class SelectCharacter : MonoBehaviour
             if (Input.GetKey(KeyCode.Q)) OpenInfo = true;
             else OpenInfo = false;
 
-            if (OnlineManager.Instance.IsMasterClient) P1_infoUI.SetActive(OpenInfo);
-            if (!OnlineManager.Instance.IsMasterClient) P2_infoUI.SetActive(OpenInfo);
+            if (LocalTwoPlayerMode.IsActive)
+            {
+                P1_infoUI.SetActive(OpenInfo && LocalTwoPlayerMode.SelectingPlayer == 1);
+                P2_infoUI.SetActive(OpenInfo && LocalTwoPlayerMode.SelectingPlayer == 2);
+            }
+            else
+            {
+                if (OnlineManager.Instance.IsMasterClient) P1_infoUI.SetActive(OpenInfo);
+                if (!OnlineManager.Instance.IsMasterClient) P2_infoUI.SetActive(OpenInfo);
+            }
         }
     }
 
@@ -312,6 +339,22 @@ public class SelectCharacter : MonoBehaviour
 
     public void readyButton()
     {
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (LocalTwoPlayerMode.SelectingPlayer == 1)
+            {
+                SetPlayer1Ready(true);
+                LocalTwoPlayerMode.SelectingPlayer = 2;
+                readyButtonText.text = "Player 2 Ready";
+            }
+            else if (!player2_ready)
+            {
+                SetPlayer2Ready(true);
+                readyButtonText.text = "확정 완료";
+            }
+            return;
+        }
+
         if (OnlineManager.Instance == null) return;
 
         if (OnlineManager.Instance.IsMasterClient)
@@ -378,7 +421,8 @@ public class SelectCharacter : MonoBehaviour
         // 참고: PhotonNetwork.AutomaticallySyncScene은 Fusion에서는 필요하지 않습니다.
         // 이 프로젝트는 각 클라이언트가 SessionSync RPC로 씬 전환을 알리고
         // 로컬에서 직접 씬을 로드하는 수동 방식을 사용합니다.
-        TransitionManager.Instance().Transition("OnlineTetris", transition, 0);
+        string sceneName = LocalTwoPlayerMode.IsActive ? LocalTwoPlayerMode.GameScene : "OnlineTetris";
+        TransitionManager.Instance().Transition(sceneName, transition, 0);
         hasSelectedChar = true;
     }
 
@@ -402,7 +446,12 @@ public class SelectCharacter : MonoBehaviour
             Debug.Log(Player2Character);
         }
 
-        if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            LocalTwoPlayerMode.Player1Character = Player1Character;
+            LocalTwoPlayerMode.Player2Character = Player2Character;
+        }
+        else if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
         {
             OnlineManager.LocalSelectedCharacterName = Player1Character;
         }

@@ -231,9 +231,17 @@ public class StartGameMatch : MonoBehaviour
     private void StartLocalTest()
     {
         Debug.Log("[StartGameMatch] StartLocalTest() 진입");
-        string localCharacterName = OnlineManager.LocalSelectedCharacterName;
-        FindCharacterIndex_Player1(localCharacterName);
-        FindCharacterIndex_Player2(localCharacterName);
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            FindCharacterIndex_Player1(LocalTwoPlayerMode.Player1Character);
+            FindCharacterIndex_Player2(LocalTwoPlayerMode.Player2Character);
+        }
+        else
+        {
+            string localCharacterName = OnlineManager.LocalSelectedCharacterName;
+            FindCharacterIndex_Player1(localCharacterName);
+            FindCharacterIndex_Player2(localCharacterName);
+        }
 
         VsStart.SetActive(true);
         Debug.Log("[StartGameMatch] StartLocalTest: CreateGrid를 2초 뒤 호출 예약");
@@ -282,11 +290,13 @@ public class StartGameMatch : MonoBehaviour
 
         if (OnlineManager.IsLocalTestMode)
         {
-            // 로컬 테스트에서는 상대가 없으니 Player1 보드만 실제로 플레이 가능하게 시작합니다.
-            // Player2 보드(GamePlayer2)는 위에서 이미 활성화되어 화면에 그대로 보이지만,
-            // 스포너를 시작하지 않으므로 조작할 조각이 스폰되지 않고 조용히 비어 있습니다.
-            Debug.Log("[StartGameMatch] 로컬 테스트: player1startGame.StartGame() 호출");
+            Debug.Log("[StartGameMatch] 로컬 모드: player1startGame.StartGame() 호출");
             player1startGame.StartGame();
+            if (LocalTwoPlayerMode.IsActive)
+            {
+                Debug.Log("[StartGameMatch] 로컬 2인: player2startGame.StartGame() 호출");
+                player2startGame.StartGame();
+            }
         }
         else
         {

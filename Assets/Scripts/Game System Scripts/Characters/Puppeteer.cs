@@ -63,13 +63,25 @@ public class Puppeteer : MonoBehaviour
     {
         if (subscribedSession == null) SubscribeSession();
         if (startGameMatch.gameStarted && !initialized) { Initialize(); initialized = true; }
-        if (startGameMatch.gameStarted && Input.GetKeyDown(KeyCode.A)) UseActive();
+        if (!startGameMatch.gameStarted) return;
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(1))) UseActive(1);
+            if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(2))) UseActive(2);
+        }
+        else if (Input.GetKeyDown(KeyCode.A)) UseActive();
     }
 
     #region initalize
     private void Initialize()
     {
         if (OnlineManager.Instance == null) return;
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (LocalTwoPlayerMode.IsCharacter(1, "Puppeteer")) Session?.RPC_Puppeteer_SetBoolAsTrueP1();
+            if (LocalTwoPlayerMode.IsCharacter(2, "Puppeteer")) Session?.RPC_Puppeteer_SetBoolAsTrueP2();
+            return;
+        }
         if (OnlineManager.LocalSelectedCharacterName != "Puppeteer") return;
 
         if (OnlineManager.Instance.IsMasterClient)
@@ -97,14 +109,18 @@ public class Puppeteer : MonoBehaviour
     #endregion
 
     #region active
-    void UseActive()
+    void UseActive(int requestedPlayer = 0)
     {
         if (OnlineManager.Instance == null) return;
-        if (OnlineManager.LocalSelectedCharacterName != "Puppeteer") return;
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (!LocalTwoPlayerMode.IsCharacter(requestedPlayer, "Puppeteer")) return;
+        }
+        else if (OnlineManager.LocalSelectedCharacterName != "Puppeteer") return;
 
         // 참고: 원본 코드에도 이 스킬은 네트워크 RPC 없이 로컬에서만 grid 배열을 재배치합니다.
         // (상대방 화면에는 반영되지 않는 원본의 동작을 그대로 유지했습니다.)
-        if (OnlineManager.Instance.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
+        if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 1 : OnlineManager.Instance.IsMasterClient) && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
             animator_p1.SetTrigger("Attack");
             int count = 0;
@@ -142,7 +158,7 @@ public class Puppeteer : MonoBehaviour
                 Destroy(tetrisBlock.gameObject);
             }
         }
-        else if (!OnlineManager.Instance.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
+        else if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 2 : !OnlineManager.Instance.IsMasterClient) && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
         {
             animator_p2.SetTrigger("Attack");
             int count = 0;
@@ -196,13 +212,13 @@ public class Puppeteer : MonoBehaviour
 
     void P1_CheckPassive()
     {
-        if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient && OnlineManager.LocalSelectedCharacterName == "Puppeteer")
+        if (OnlineManager.Instance != null && (LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient) && LocalTwoPlayerMode.IsCharacter(1, "Puppeteer"))
             Session?.RPC_GarbageLinePlusFromPlayer1(1);
     }
 
     void P2_CheckPassive()
     {
-        if (OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient && OnlineManager.LocalSelectedCharacterName == "Puppeteer")
+        if (OnlineManager.Instance != null && (LocalTwoPlayerMode.IsActive || !OnlineManager.Instance.IsMasterClient) && LocalTwoPlayerMode.IsCharacter(2, "Puppeteer"))
             Session?.RPC_GarbageLinePlusFromPlayer2(1);
     }
     #endregion

@@ -215,6 +215,7 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
         else
         {
             Debug.LogError($"[OnlineManager] 로컬 테스트 세션 시작 실패: {result.ShutdownReason}");
+            OnConnectionFailed?.Invoke(result.ShutdownReason.ToString());
         }
     }
 

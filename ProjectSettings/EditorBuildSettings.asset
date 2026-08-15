@@ -23,4 +23,10 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scene/OnlineTetris.unity
     guid: d80e7e9a635f3d34c9c602db837fb757
+  - enabled: 1
+    path: Assets/Scene/LocalCharacterSelect.unity
+    guid: b9bd92eca56c44c9b82de3dcc02af729
+  - enabled: 1
+    path: Assets/Scene/LocalTetris.unity
+    guid: 3d307c75ed6d4fafb18dc90ea76442bb
   m_configObjects: {}

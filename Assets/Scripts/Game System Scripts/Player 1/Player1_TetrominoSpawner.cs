@@ -134,10 +134,11 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
     public void NotifyLocked(int[] x, int[] y)
     {
         if (x.Length < 4 || y.Length < 4) { Debug.LogError($"[Player1_TetrominoSpawner] Invalid lock cell count: x={x.Length}, y={y.Length}"); return; }
+        if (OnlineManager.IsLocalTestMode) return;
         for (int i = 0; i < 4; i++) OnlineManager.Instance?.Session?.RPC_TetrominoLockedCell(1, currentActiveIndex, i, x[i], y[i]);
     }
 
-    private bool IsRemotePlayer => OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient;
+    private bool IsRemotePlayer => !LocalTwoPlayerMode.IsActive && OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient;
     private void HandleRemoteSpawn(int player, int index)
     {
         if (gameEnded || player != 1 || !IsRemotePlayer || index < 0 || index >= Tetrominoes.Length) return;
@@ -230,7 +231,8 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
 
     private void HoldTetromino_Player1()
     {
-        if (Input.GetKeyDown(KeyCode.C) && usedHold == false)
+        KeyCode holdKey = LocalTwoPlayerMode.IsActive ? KeyCode.Q : KeyCode.C;
+        if (Input.GetKeyDown(holdKey) && usedHold == false)
         {
             if (holdTetromino == null)
             {

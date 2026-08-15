@@ -92,7 +92,7 @@ public class GameCharacter : MonoBehaviour
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != "OnlineTetris") return;
+        if (scene.name != "OnlineTetris" && scene.name != LocalTwoPlayerMode.GameScene) return;
         player1_currentSkillGauge = 0f;
 
         Session?.RPC_UpdateGaugePlayer1(0f);
@@ -108,13 +108,13 @@ public class GameCharacter : MonoBehaviour
         if (subscribedSession == null) SubscribeSession();
         if (OnlineManager.Instance == null) return;
 
-        if (OnlineManager.Instance.IsMasterClient && !player1_hasUsedSpecialRecovery && (Player1_TetrisBlock.highestHeight > Player1_TetrisBlock.height * (2f / 3)))
+        if ((LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient) && !player1_hasUsedSpecialRecovery && (Player1_TetrisBlock.highestHeight > Player1_TetrisBlock.height * (2f / 3)))
         {
             if (player1_skillGauge_4 == null && player1_skillGauge_6 == null && player1_skillGauge_2 == null) return;
             Player1_On2Over3Filled_IncreaseSkillGauge();
             player1_hasUsedSpecialRecovery = true;
         }
-        if (!OnlineManager.Instance.IsMasterClient && !player2_hasUsedSpecialRecovery && (Player2_TetrisBlock.highestHeight > Player2_TetrisBlock.height * (2f / 3)))
+        if ((LocalTwoPlayerMode.IsActive || !OnlineManager.Instance.IsMasterClient) && !player2_hasUsedSpecialRecovery && (Player2_TetrisBlock.highestHeight > Player2_TetrisBlock.height * (2f / 3)))
         {
             if (player2_skillGauge_4 == null && player2_skillGauge_6 == null && player2_skillGauge_2 == null) return;
             Player2_On2Over3Filled_IncreaseSkillGauge();
@@ -143,7 +143,7 @@ public class GameCharacter : MonoBehaviour
         if (OnlineManager.Instance == null) return;
 
         #region player 2
-        if (!OnlineManager.Instance.IsMasterClient)
+        if (LocalTwoPlayerMode.IsActive || !OnlineManager.Instance.IsMasterClient)
         {
             Player2_TetrisBlock.OnAddToGridFunctionCalled -= Player2_BlockPlacement_IncreaseSkillGauge;
             PvPLineController.OnGarbageLinesAddedToPlayer1 -= Player2_OnSendGarbageLines_IncreaseSkillGauge;
@@ -160,7 +160,7 @@ public class GameCharacter : MonoBehaviour
         #endregion
 
         #region player1
-        if (OnlineManager.Instance.IsMasterClient)
+        if (LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient)
         {
             Player1_TetrisBlock.OnAddToGridFunctionCalled -= Player1_BlockPlacement_IncreaseSkillGauge;
             PvPLineController.OnGarbageLinesAddedToPlayer2 -= Player1_OnSendGarbageLines_IncreaseSkillGauge;
@@ -176,9 +176,24 @@ public class GameCharacter : MonoBehaviour
         }
         #endregion
 
-        if (OnlineManager.LocalSelectedCharacterName != "Mummy")
+        if (!LocalTwoPlayerMode.IsCharacter(1, "Mummy") || !LocalTwoPlayerMode.IsCharacter(2, "Mummy"))
         {
-            if (OnlineManager.Instance.IsMasterClient)
+            if (LocalTwoPlayerMode.IsActive)
+            {
+                if (!LocalTwoPlayerMode.IsCharacter(1, "Mummy"))
+                {
+                    Player1_TetrisBlock.leftMostXAxis = 9;
+                    Player1_TetrisBlock.width = 18;
+                    Player1_TetrisBlock.bottomHeight = 3;
+                }
+                if (!LocalTwoPlayerMode.IsCharacter(2, "Mummy"))
+                {
+                    Player2_TetrisBlock.leftMostXAxis = 32;
+                    Player2_TetrisBlock.width = 41;
+                    Player2_TetrisBlock.bottomHeight = 3;
+                }
+            }
+            else if (OnlineManager.Instance.IsMasterClient)
             {
                 if (Player1_TetrisBlock.leftMostXAxis != 9) Player1_TetrisBlock.leftMostXAxis = 9;
                 if (Player1_TetrisBlock.width != 18) Player1_TetrisBlock.width = 18;

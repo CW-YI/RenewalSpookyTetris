@@ -93,7 +93,7 @@ public class Witch : MonoBehaviour
         if (OnlineManager.Instance == null) return;
 
         if (startGameMatch.gameStarted == true && Player1_TetrisBlock.grid_1 != null && Player2_TetrisBlock.grid_2 != null && !hasInit) Init();
-        if (startGameMatch.gameStarted == true && OnlineManager.LocalSelectedCharacterName == "Witch" && hasInit)
+        if (startGameMatch.gameStarted == true && !LocalTwoPlayerMode.IsActive && OnlineManager.LocalSelectedCharacterName == "Witch" && hasInit)
         {
             if (OnlineManager.Instance.IsMasterClient && !passiveWinTriggered && CheckPassiveWin())
             {
@@ -109,7 +109,22 @@ public class Witch : MonoBehaviour
             }
         }
 
-        if (Input.GetKeyDown(KeyCode.A)) UseActive();
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (!passiveWinTriggered && LocalTwoPlayerMode.IsCharacter(1, "Witch") && CheckPassiveWin(1))
+            {
+                passiveWinTriggered = true;
+                pvpLineController.ShowResult_P1Win();
+            }
+            if (!passiveWinTriggered && LocalTwoPlayerMode.IsCharacter(2, "Witch") && CheckPassiveWin(2))
+            {
+                passiveWinTriggered = true;
+                pvpLineController.ShowReuslt_P2Win();
+            }
+            if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(1))) UseActive(1);
+            if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(2))) UseActive(2);
+        }
+        else if (Input.GetKeyDown(KeyCode.A)) UseActive();
     }
 
     #region initialize
@@ -117,6 +132,23 @@ public class Witch : MonoBehaviour
     private void Init()
     {
         if (OnlineManager.Instance == null) return;
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (LocalTwoPlayerMode.IsCharacter(1, "Witch"))
+            {
+                player1_defense_gauge = 0;
+                Player1_BlockGrid();
+                Session?.RPC_Witch_SetBoolAsTrueP1();
+            }
+            if (LocalTwoPlayerMode.IsCharacter(2, "Witch"))
+            {
+                player2_defense_gauge = 0;
+                Player2_BlockGrid();
+                Session?.RPC_Witch_SetBoolAsTrueP2();
+            }
+            hasInit = true;
+            return;
+        }
         if (OnlineManager.LocalSelectedCharacterName != "Witch") return;
         if (OnlineManager.Instance.IsMasterClient)
         {
@@ -209,7 +241,7 @@ public class Witch : MonoBehaviour
 
     void P1_CheckGarbageLine(int rows, string player)
     {
-        if (OnlineManager.Instance == null || !OnlineManager.Instance.IsMasterClient || OnlineManager.LocalSelectedCharacterName != "Witch") return;
+        if (OnlineManager.Instance == null || (!LocalTwoPlayerMode.IsActive && !OnlineManager.Instance.IsMasterClient) || !LocalTwoPlayerMode.IsCharacter(1, "Witch")) return;
         Session?.RPC_Witch_P1CheckGarbageLine(rows);
     }
     void HandleP1CheckGarbageLine(int rows)
@@ -222,7 +254,7 @@ public class Witch : MonoBehaviour
     }
     void P2_CheckGarbageLine(int rows, string player)
     {
-        if (OnlineManager.Instance == null || OnlineManager.Instance.IsMasterClient || OnlineManager.LocalSelectedCharacterName != "Witch") return;
+        if (OnlineManager.Instance == null || (!LocalTwoPlayerMode.IsActive && OnlineManager.Instance.IsMasterClient) || !LocalTwoPlayerMode.IsCharacter(2, "Witch")) return;
         Session?.RPC_Witch_P2CheckGarbageLine(rows);
     }
     void HandleP2CheckGarbageLine(int rows)
@@ -234,12 +266,16 @@ public class Witch : MonoBehaviour
         p2_defense_text.text = player2_defense_gauge.ToString();
     }
 
-    void UseActive()
+    void UseActive(int requestedPlayer = 0)
     {
         if (OnlineManager.Instance == null) return;
-        if (OnlineManager.LocalSelectedCharacterName != "Witch") return;
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            if (!LocalTwoPlayerMode.IsCharacter(requestedPlayer, "Witch")) return;
+        }
+        else if (OnlineManager.LocalSelectedCharacterName != "Witch") return;
 
-        if (OnlineManager.Instance.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
+        if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 1 : OnlineManager.Instance.IsMasterClient) && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
             animator_p1.SetTrigger("Attack");
             if (player1_defense_gauge == 0) return;
@@ -251,7 +287,7 @@ public class Witch : MonoBehaviour
             gameCharacter.ConsumeSkillGauge(1);
             Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
         }
-        else if (!OnlineManager.Instance.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
+        else if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 2 : !OnlineManager.Instance.IsMasterClient) && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
         {
             animator_p2.SetTrigger("Attack");
             if (player2_defense_gauge == 0) return;
@@ -296,6 +332,22 @@ public class Witch : MonoBehaviour
                         if (Player2_TetrisBlock.grid_2[x, y].gameObject.CompareTag("Garbage")) return false;
         }
 
+        return true;
+    }
+
+    bool CheckPassiveWin(int player)
+    {
+        bool armed = player == 1 ? player1PassiveArmed : player2PassiveArmed;
+        if (!armed) return false;
+        Transform[,] grid = player == 1 ? Player1_TetrisBlock.grid_1 : Player2_TetrisBlock.grid_2;
+        int left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
+        int right = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
+        int bottom = player == 1 ? Player1_TetrisBlock.bottomHeight : Player2_TetrisBlock.bottomHeight;
+        int top = player == 1 ? Player1_TetrisBlock.height : Player2_TetrisBlock.height;
+        if (grid == null) return false;
+        for (int y = bottom; y < top; y++)
+            for (int x = left; x <= right; x++)
+                if (grid[x, y] != null && grid[x, y].CompareTag("Garbage")) return false;
         return true;
     }
     #endregion
