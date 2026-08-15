@@ -639,7 +639,6 @@ public class Player1_TetrisBlock : TetrisBlock
         else
         {
             tetrominoSpawner.enabled = false;
-            PvPLineController.P1_roundWon++;
 
             if (OnlineManager.IsLocalTestMode) ApplyResetGrid();
             else RPC_ResetGrid();

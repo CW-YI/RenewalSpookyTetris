@@ -30,6 +30,14 @@ public class PvPLineController : MonoBehaviour
     #region 라운드 승리 정보
     public static int P1_roundWon = 0;
     public static int P2_roundWon = 0;
+    public static int MatchWinner { get; private set; }
+
+    public static void ResetMatchScore()
+    {
+        P1_roundWon = 0;
+        P2_roundWon = 0;
+        MatchWinner = 0;
+    }
 
     public GameObject roundWin;
     #endregion
@@ -195,8 +203,7 @@ public class PvPLineController : MonoBehaviour
         numberOfRowsLastSentByPlayer2 = 0;
         player1GarbageSequence = 0;
         player2GarbageSequence = 0;
-        P1_roundWon = 0;
-        P2_roundWon = 0;
+        ResetMatchScore();
         isEnding = false;
         if (P1_trash_gauge != null) P1_trash_gauge.value = 0f;
         if (P2_trash_gauge != null) P2_trash_gauge.value = 0f;
@@ -402,8 +409,16 @@ public class PvPLineController : MonoBehaviour
 
     void HandleShowResult(string player)
     {
-        if (player == "P1") P1_roundWon = 1;
-        else P2_roundWon = 1;
+        // 양쪽 게임오버가 같은 프레임에 들어와도 최초 결과만 확정한다.
+        // 이전에는 각 결과가 자기 점수만 1로 설정해서 P1/P2 결과가 연속으로
+        // 도착하면 1:1이 될 수 있었다.
+        if (isEnding) return;
+        isEnding = true;
+
+        MatchWinner = player == "P1" ? 1 : 2;
+        P1_roundWon = MatchWinner == 1 ? 1 : 0;
+        P2_roundWon = MatchWinner == 2 ? 1 : 0;
+        Debug.Log($"[PvPLineController] Match result finalized: winner=P{MatchWinner}, score={P1_roundWon}:{P2_roundWon}");
 
         player1Canvas.SetActive(false); player2Canvas.SetActive(false);
         ClearGameBoardVisuals();
@@ -420,7 +435,7 @@ public class PvPLineController : MonoBehaviour
             // 정리 대상(테트로미노 조각 vs 고정 배치 오브젝트)을 정확히 구분해서 구현해야 합니다.
         }
 
-        if (!isEnding) StartCoroutine(ZoomInToObject());
+        StartCoroutine(ZoomInToObject());
     }
 
     void DeleteAllGarbageBlock()

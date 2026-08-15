@@ -316,8 +316,8 @@ public class StartGameMatch : MonoBehaviour
         Player2_TetrisBlock.bottomHeight = 3;
         Player1_TetrisBlock.ResetMatchStatistics();
         Player2_TetrisBlock.ResetMatchStatistics();
-        PvPLineController.P1_roundWon = 0;
-        PvPLineController.P2_roundWon = 0;
+        PvPLineController.ResetMatchScore();
+        Debug.Log("[StartGameMatch] Match score reset: 0:0");
         timeElapsed = 0f;
         lineController?.ResetMatchValues();
         FindAnyObjectByType<GameCharacter>()?.ResetForNewMatch();

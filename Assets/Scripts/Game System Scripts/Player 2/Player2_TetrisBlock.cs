@@ -616,8 +616,6 @@ public class Player2_TetrisBlock : TetrisBlock
         }
         else
         {
-            PvPLineController.P2_roundWon++;
-
             RPC_ResetGrid();
             Reinstantiate();
         }

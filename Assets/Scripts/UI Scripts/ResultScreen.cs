@@ -62,12 +62,12 @@ public class ResultScreen : MonoBehaviour
             if (Session.HasP2Result) HandleSyncP2Values(Session.P2Pieces, Session.P2Lines, Session.P2Skills, Session.P2Pps, Session.P2Lpm);
         }
 
-        if (PvPLineController.P1_roundWon > PvPLineController.P2_roundWon)
+        if (PvPLineController.MatchWinner == 1)
         {
             p1Win.SetActive(true); p2Lose.SetActive(true);
             Debug.Log("player1win");
         }
-        else
+        else if (PvPLineController.MatchWinner == 2)
         {
             p2Win.SetActive(true); p1Lose.SetActive(true);
             Debug.Log("player2win");
