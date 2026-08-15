@@ -27,6 +27,13 @@ public class Player1_TetrisBlock : TetrisBlock
 
     public static Transform[,] grid_1;
     public static bool hasGrid = false;
+
+    public static void EnsureGridInitialized()
+    {
+        if (grid_1 != null) return;
+        grid_1 = new Transform[width + 3, height + 1];
+        hasGrid = true;
+    }
     #endregion
 
     #region 고스트 피스
@@ -77,6 +84,21 @@ public class Player1_TetrisBlock : TetrisBlock
     public static bool isGameOver = false;
     #endregion
 
+    public static void ResetMatchStatistics()
+    {
+        comboCounter = 0;
+        isCombo = false;
+        rowsDeleted = 0;
+        highestHeight = bottomHeight;
+        numberOfBlocksPlaced = 0;
+        numberOfLinesDeleted = 0;
+        numberOfActiveSkillUsed = 0;
+        piecesPerSecond = 0f;
+        linesPerMinute = 0f;
+        isPlaying = true;
+        isGameOver = false;
+    }
+
     private void Awake()
     {
         tetrominoSpawner = FindAnyObjectByType<Player1_TetrominoSpawner>();
@@ -84,14 +106,11 @@ public class Player1_TetrisBlock : TetrisBlock
     }
     void Start()
     {
-        if (!hasGrid)
-        {
-            grid_1 = new Transform[width + 3, height + 1];
-            hasGrid = true;
-        }
+        EnsureGridInitialized();
 
         isLastMoveRotation = false;
         isValidPlacement = false;
+        isGameOver = false;
 
         // PUN2 버전은 "오프라인(비연결) 모드"에서도 동작하도록 만들어져 있었지만,
         // Fusion 버전은 항상 세션에 연결되어 있다고 가정합니다. 이 조각을 실제로
@@ -127,7 +146,7 @@ public class Player1_TetrisBlock : TetrisBlock
             }
             else
             {
-                OnGameOver?.Invoke();
+                if (!isGameOver) { isGameOver = true; OnGameOver?.Invoke(); }
             }
         }
 
@@ -343,8 +362,8 @@ public class Player1_TetrisBlock : TetrisBlock
             positionsX.Add(roundedX); positionsY.Add(roundedY);
         }
         //audioSource.Play();
-        if (OnlineManager.IsLocalTestMode) ApplyAddToGrid(positionsX.ToArray(), positionsY.ToArray());
-        else RPC_AddToGrid(positionsX.ToArray(), positionsY.ToArray());
+        ApplyAddToGrid(positionsX.ToArray(), positionsY.ToArray());
+        tetrominoSpawner.NotifyLocked(positionsX.ToArray(), positionsY.ToArray());
         OnAddToGridFunctionCalled?.Invoke();
         highestHeight = GetHighestY();
     }
@@ -373,7 +392,6 @@ public class Player1_TetrisBlock : TetrisBlock
         return highestY;
     }
 
-    [Rpc(RpcSources.All, RpcTargets.All)]
     void RPC_AddToGrid(int[] positionsX, int[] positionsY)
     {
         ApplyAddToGrid(positionsX, positionsY);
@@ -480,6 +498,7 @@ public class Player1_TetrisBlock : TetrisBlock
 
     IEnumerator DeleteLine(int i)
     {
+        if (!OnlineManager.IsLocalTestMode) OnlineManager.Instance?.Session?.RPC_TetrominoLineDeleted(1, i);
         OnDeleteLineFunctionCalled?.Invoke();
         for (int j = leftMostXAxis; j <= width; ++j)
         {
@@ -495,7 +514,6 @@ public class Player1_TetrisBlock : TetrisBlock
         else RPC_DeleteLine(i);
     }
 
-    [Rpc(RpcSources.All, RpcTargets.All)]
     void RPC_DeleteLine(int i)
     {
         ApplyDeleteLine(i);
@@ -570,15 +588,8 @@ public class Player1_TetrisBlock : TetrisBlock
             int roundedX = Mathf.RoundToInt(children.transform.position.x);
             int roundedY = Mathf.RoundToInt(children.transform.position.y);
 
-            if (roundedX < leftMostXAxis)
-            {
-                piece.transform.position += new Vector3(1, 0, 0);
-            }
-            else if (roundedX > width)
-            {
-                piece.transform.position += new Vector3(-1, 0, 0);
-            }
-            else if (roundedY < bottomHeight || roundedY >= height) return false;
+            if (roundedX < leftMostXAxis || roundedX > width ||
+                roundedY < bottomHeight || roundedY >= height) return false;
 
             if (grid_1[roundedX, roundedY] != null) return false;
         }
@@ -634,7 +645,6 @@ public class Player1_TetrisBlock : TetrisBlock
         }
     }
 
-    [Rpc(RpcSources.All, RpcTargets.All)]
     void RPC_ResetGrid()
     {
         ApplyResetGrid();
@@ -665,7 +675,7 @@ public class Player1_TetrisBlock : TetrisBlock
         if (!OnlineManager.IsLocalTestMode && Object != null && Object.IsValid && Object.HasStateAuthority) Runner.Despawn(Object);
         else Destroy(gameObject);
     }
-    private bool HasControlAuthority => OnlineManager.IsLocalTestMode || (Object != null && Object.HasStateAuthority);
+    private bool HasControlAuthority => OnlineManager.IsLocalTestMode || (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient);
 
     bool IsGameOver()
     {

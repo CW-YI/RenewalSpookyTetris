@@ -71,6 +71,10 @@ public class PvPLineController : MonoBehaviour
     #endregion
 
     bool isEnding = false;
+    bool sessionSubscribed = false;
+    SessionSync subscribedSession;
+    int player1GarbageSequence;
+    int player2GarbageSequence;
 
     // OnlineManager가 아직 씬에 없거나(Session이 아직 스폰되지 않은 경우) 대비한 안전한 접근자
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
@@ -83,6 +87,57 @@ public class PvPLineController : MonoBehaviour
     private void Start()
     {
         Initialize();
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnSessionAvailable += HandleSessionAvailable;
+        StartCoroutine(SubscribeWhenSessionAvailable());
+    }
+
+    private void HandleSessionAvailable()
+    {
+        SessionSync session = Session;
+        if (session == null || session == subscribedSession) return;
+        SubscribeToSession(session);
+    }
+
+    private void SubscribeToSession(SessionSync session)
+    {
+        if (session == null || session == subscribedSession) return;
+        UnsubscribeFromSession();
+        subscribedSession = session;
+        sessionSubscribed = true;
+        session.OnGarbageLinePlusFromPlayer2 += HandleGarbageLinePlusFromPlayer2;
+        session.OnGarbageLinePlusFromPlayer1 += HandleGarbageLinePlusFromPlayer1;
+        session.OnPlayer1RowUp += HandlePlayer1RowUp;
+        session.OnPlayer2RowUp += HandlePlayer2RowUp;
+        session.OnPlayer1InputOnGrid += HandlePlayer1InputOnGrid;
+        session.OnPlayer2InputOnGrid += HandlePlayer2InputOnGrid;
+        session.OnP1UpdateTrashGauge += HandleP1UpdateTrashGauge;
+        session.OnP2UpdateTrashGauge += HandleP2UpdateTrashGauge;
+        session.OnShowResult += HandleShowResult;
+    }
+
+    private void UnsubscribeFromSession()
+    {
+        if (subscribedSession == null) return;
+        subscribedSession.OnGarbageLinePlusFromPlayer2 -= HandleGarbageLinePlusFromPlayer2;
+        subscribedSession.OnGarbageLinePlusFromPlayer1 -= HandleGarbageLinePlusFromPlayer1;
+        subscribedSession.OnPlayer1RowUp -= HandlePlayer1RowUp;
+        subscribedSession.OnPlayer2RowUp -= HandlePlayer2RowUp;
+        subscribedSession.OnPlayer1InputOnGrid -= HandlePlayer1InputOnGrid;
+        subscribedSession.OnPlayer2InputOnGrid -= HandlePlayer2InputOnGrid;
+        subscribedSession.OnP1UpdateTrashGauge -= HandleP1UpdateTrashGauge;
+        subscribedSession.OnP2UpdateTrashGauge -= HandleP2UpdateTrashGauge;
+        subscribedSession.OnShowResult -= HandleShowResult;
+        subscribedSession = null;
+        sessionSubscribed = false;
+    }
+
+    private IEnumerator SubscribeWhenSessionAvailable()
+    {
+        if (sessionSubscribed) yield break;
+        while (Session == null) yield return null;
+        if (sessionSubscribed) yield break;
+        SubscribeToSession(Session);
+        Debug.Log("[PvPLineController] SessionSync subscriptions are ready.");
     }
 
     private void OnEnable()
@@ -93,34 +148,17 @@ public class PvPLineController : MonoBehaviour
             return;
         }
 
-        Session.OnGarbageLinePlusFromPlayer2 += HandleGarbageLinePlusFromPlayer2;
-        Session.OnGarbageLinePlusFromPlayer1 += HandleGarbageLinePlusFromPlayer1;
-        Session.OnPlayer1RowUp += HandlePlayer1RowUp;
-        Session.OnPlayer2RowUp += HandlePlayer2RowUp;
-        Session.OnPlayer1InputOnGrid += HandlePlayer1InputOnGrid;
-        Session.OnPlayer2InputOnGrid += HandlePlayer2InputOnGrid;
-        Session.OnP1UpdateTrashGauge += HandleP1UpdateTrashGauge;
-        Session.OnP2UpdateTrashGauge += HandleP2UpdateTrashGauge;
-        Session.OnShowResult += HandleShowResult;
+        SubscribeToSession(Session);
     }
 
     private void OnDisable()
     {
-        if (Session == null) return;
-
-        Session.OnGarbageLinePlusFromPlayer2 -= HandleGarbageLinePlusFromPlayer2;
-        Session.OnGarbageLinePlusFromPlayer1 -= HandleGarbageLinePlusFromPlayer1;
-        Session.OnPlayer1RowUp -= HandlePlayer1RowUp;
-        Session.OnPlayer2RowUp -= HandlePlayer2RowUp;
-        Session.OnPlayer1InputOnGrid -= HandlePlayer1InputOnGrid;
-        Session.OnPlayer2InputOnGrid -= HandlePlayer2InputOnGrid;
-        Session.OnP1UpdateTrashGauge -= HandleP1UpdateTrashGauge;
-        Session.OnP2UpdateTrashGauge -= HandleP2UpdateTrashGauge;
-        Session.OnShowResult -= HandleShowResult;
+        UnsubscribeFromSession();
     }
 
     private void OnDestroy()
     {
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnSessionAvailable -= HandleSessionAvailable;
         Player1_TetrisBlock.OnSendGarbageLinesToOpponent -= Player2_AddGarbageLinesFromOpponent;
         Player2_TetrisBlock.OnSendGarbageLinesToOpponent -= Player1_AddGarbageLinesFromOpponent;
 
@@ -147,6 +185,21 @@ public class PvPLineController : MonoBehaviour
 
         Player1_TetrisBlock.OnGameOver += ShowReuslt_P2Win;
         Player2_TetrisBlock.OnGameOver += ShowResult_P1Win;
+    }
+
+    public void ResetMatchValues()
+    {
+        rowsToAddPlayer1 = 0;
+        rowsToAddPlayer2 = 0;
+        numberOfRowsLastSentByPlayer1 = 0;
+        numberOfRowsLastSentByPlayer2 = 0;
+        player1GarbageSequence = 0;
+        player2GarbageSequence = 0;
+        P1_roundWon = 0;
+        P2_roundWon = 0;
+        isEnding = false;
+        if (P1_trash_gauge != null) P1_trash_gauge.value = 0f;
+        if (P2_trash_gauge != null) P2_trash_gauge.value = 0f;
     }
 
     #region trash gauge logic
@@ -205,53 +258,13 @@ public class PvPLineController : MonoBehaviour
 
     void Player1_CheckAndAddGarbageLines()
     {
-        if (rowsToAddPlayer1 > 0)
-        {
-            if (rowsToAddPlayer1 > maxNumberOfRowsAtOnce)
-            {
-                Session?.RPC_Player1RowUp(maxNumberOfRowsAtOnce);
-                Player1_InsertGarbageLines(maxNumberOfRowsAtOnce);
-                numberOfRowsLastSentByPlayer1 = maxNumberOfRowsAtOnce;
-                rowsToAddPlayer1 -= maxNumberOfRowsAtOnce;
-                OnGarbageLinesAddedToPlayer1?.Invoke(maxNumberOfRowsAtOnce);
-            }
-            else
-            {
-                Session?.RPC_Player1RowUp(rowsToAddPlayer1);
-                Player1_InsertGarbageLines(rowsToAddPlayer1);
-                numberOfRowsLastSentByPlayer1 = rowsToAddPlayer1;
-
-                OnGarbageLinesAddedToPlayer1?.Invoke(rowsToAddPlayer1);
-                rowsToAddPlayer1 = 0;
-            }
-
-            Session?.RPC_P1UpdateTrashGauge(rowsToAddPlayer1);
-        }
+        if (OnlineManager.Instance == null || !OnlineManager.Instance.IsMasterClient) return;
+        ApplyPendingGarbageForPlayer(1);
     }
     void Player2_CheckAndAddGarbageLines()
     {
-        if (rowsToAddPlayer2 > 0)
-        {
-            if (rowsToAddPlayer2 > maxNumberOfRowsAtOnce)
-            {
-                Session?.RPC_Player2RowUp(maxNumberOfRowsAtOnce);
-                Player2_InsertGarbageLines(maxNumberOfRowsAtOnce);
-                numberOfRowsLastSentByPlayer1 = maxNumberOfRowsAtOnce;
-                rowsToAddPlayer2 -= maxNumberOfRowsAtOnce;
-                OnGarbageLinesAddedToPlayer2?.Invoke(maxNumberOfRowsAtOnce);
-            }
-            else
-            {
-                Session?.RPC_Player2RowUp(rowsToAddPlayer2);
-                Player2_InsertGarbageLines(rowsToAddPlayer2);
-                numberOfRowsLastSentByPlayer1 = rowsToAddPlayer2;
-
-                OnGarbageLinesAddedToPlayer2?.Invoke(rowsToAddPlayer2);
-                rowsToAddPlayer2 = 0;
-            }
-
-            Session?.RPC_P2UpdateTrashGauge(rowsToAddPlayer2);
-        }
+        if (OnlineManager.Instance == null || OnlineManager.Instance.IsMasterClient) return;
+        ApplyPendingGarbageForPlayer(2);
     }
 
     void HandlePlayer1RowUp(int rows)
@@ -288,6 +301,42 @@ public class PvPLineController : MonoBehaviour
                     }
                 }
         }
+    }
+
+    void SendGarbageRows(int player, int rows)
+    {
+        int left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
+        int right = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
+        for (int i = 0; i < rows; i++)
+        {
+            int emptyX = Random.Range(left, right + 1);
+            ApplyGarbageRow(player, emptyX);
+            Session?.RPC_GarbageRowAdded(player, emptyX);
+        }
+    }
+
+    public void ApplyPendingGarbageForPlayer(int player)
+    {
+        int pending = player == 1 ? rowsToAddPlayer1 : rowsToAddPlayer2;
+        if (pending <= 0) return;
+        int rows = Mathf.Min(pending, maxNumberOfRowsAtOnce);
+        SendGarbageRows(player, rows);
+        if (player == 1) { rowsToAddPlayer1 -= rows; Session?.RPC_P1UpdateTrashGauge(rowsToAddPlayer1); OnGarbageLinesAddedToPlayer1?.Invoke(rows); }
+        else { rowsToAddPlayer2 -= rows; Session?.RPC_P2UpdateTrashGauge(rowsToAddPlayer2); OnGarbageLinesAddedToPlayer2?.Invoke(rows); }
+    }
+
+    public void ApplyGarbageRow(int player, int emptyX)
+    {
+        if (player == 1) Player1_TetrisBlock.EnsureGridInitialized();
+        else Player2_TetrisBlock.EnsureGridInitialized();
+        Transform[,] grid = player == 1 ? Player1_TetrisBlock.grid_1 : Player2_TetrisBlock.grid_2;
+        int left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
+        int right = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
+        int bottom = player == 1 ? Player1_TetrisBlock.bottomHeight : Player2_TetrisBlock.bottomHeight;
+        int top = player == 1 ? Player1_TetrisBlock.height : Player2_TetrisBlock.height;
+        if (grid == null) return;
+        for (int y = top - 1; y >= bottom; y--) for (int x = left; x <= right; x++) if (grid[x, y] != null) { grid[x, y + 1] = grid[x, y]; grid[x, y] = null; grid[x, y + 1].position += Vector3.up; }
+        for (int x = left; x <= right; x++) if (x != emptyX) { GameObject block = Instantiate(garbageBlockPrefab, new Vector3(x, bottom, 0f), Quaternion.identity); grid[x, bottom] = block.transform; }
     }
 
     void Player1_InsertGarbageLines(int rows)
@@ -357,6 +406,7 @@ public class PvPLineController : MonoBehaviour
         else P2_roundWon = 1;
 
         player1Canvas.SetActive(false); player2Canvas.SetActive(false);
+        ClearGameBoardVisuals();
         CircleWipe.SetActive(true);
 
         if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
@@ -375,6 +425,22 @@ public class PvPLineController : MonoBehaviour
 
     void DeleteAllGarbageBlock()
     {
+    }
+
+    void ClearGameBoardVisuals()
+    {
+        FindAnyObjectByType<Player1_TetrominoSpawner>()?.ClearAllVisuals();
+        FindAnyObjectByType<Player2_TetrominoSpawner>()?.ClearAllVisuals();
+        foreach (Player1_TetrisBlock block in FindObjectsByType<Player1_TetrisBlock>(FindObjectsInactive.Include, FindObjectsSortMode.None)) { block.DestroyGhostPiece(); Destroy(block.gameObject); }
+        foreach (Player2_TetrisBlock block in FindObjectsByType<Player2_TetrisBlock>(FindObjectsInactive.Include, FindObjectsSortMode.None)) { block.DestroyGhostPiece(); Destroy(block.gameObject); }
+        ClearGrid(Player1_TetrisBlock.grid_1, Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.width, Player1_TetrisBlock.height);
+        ClearGrid(Player2_TetrisBlock.grid_2, Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width, Player2_TetrisBlock.height);
+    }
+
+    void ClearGrid(Transform[,] grid, int left, int right, int top)
+    {
+        if (grid == null) return;
+        for (int x = left; x <= right; x++) for (int y = 0; y <= top; y++) if (grid[x, y] != null) { Destroy(grid[x, y].gameObject); grid[x, y] = null; }
     }
 
     IEnumerator ZoomInToObject()

@@ -14,6 +14,7 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
     #region Hold Variables
     private GameObject currentTetromino;
     private List<GameObject> nextTetrominoes = new List<GameObject>();
+    private List<int> nextTetrominoIndices = new List<int>();
     private GameObject holdTetromino = null;
     private GameObject tempTetromino = null;
     #endregion
@@ -26,6 +27,40 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
     [HideInInspector] public bool usedHold = false;
 
     private bool startGame = false;
+    private GameObject remoteTetromino;
+    private float syncTimer;
+    private int currentActiveIndex = -1;
+    private int remoteActiveIndex = -1;
+    private GameObject remoteLockedRoot;
+    private readonly List<Transform> remoteLockedCells = new List<Transform>();
+    private bool gameEnded;
+    private bool remoteAwaitingNextSpawn;
+
+    private void OnEnable()
+    {
+        Player2_TetrisBlock.EnsureGridInitialized();
+        if (OnlineManager.Instance != null) { OnlineManager.Instance.OnSessionAvailable += SubscribeSession; OnlineManager.Instance.OnGarbageRowReliable += HandleGarbageRowAdded; }
+        SubscribeSession();
+    }
+    private void OnDisable()
+    {
+        if (OnlineManager.Instance != null) { OnlineManager.Instance.OnSessionAvailable -= SubscribeSession; OnlineManager.Instance.OnGarbageRowReliable -= HandleGarbageRowAdded; }
+        SessionSync session = OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+        if (session == null) return;
+        session.OnTetrominoSpawned -= HandleRemoteSpawn; session.OnTetrominoMoved -= HandleRemoteMove; session.OnTetrominoLockedCell -= HandleRemoteLockCell;
+        session.OnTetrominoLineDeleted -= HandleRemoteLineDeleted;
+        session.OnGarbageRowAdded -= HandleGarbageRowAdded;
+    }
+    private void SubscribeSession()
+    {
+        SessionSync session = OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+        if (session == null) return;
+        session.OnTetrominoSpawned -= HandleRemoteSpawn; session.OnTetrominoSpawned += HandleRemoteSpawn;
+        session.OnTetrominoMoved -= HandleRemoteMove; session.OnTetrominoMoved += HandleRemoteMove;
+        session.OnTetrominoLockedCell -= HandleRemoteLockCell; session.OnTetrominoLockedCell += HandleRemoteLockCell;
+        session.OnTetrominoLineDeleted -= HandleRemoteLineDeleted; session.OnTetrominoLineDeleted += HandleRemoteLineDeleted;
+        session.OnGarbageRowAdded -= HandleGarbageRowAdded; session.OnGarbageRowAdded += HandleGarbageRowAdded;
+    }
 
     public void StartGame()
     {
@@ -46,6 +81,11 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
         {
             HoldTetromino_Player2();
         }
+        if (startGame && currentTetromino != null && OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient)
+        {
+            syncTimer += Time.deltaTime;
+            if (syncTimer >= 0.05f) { syncTimer = 0f; Vector3 p = currentTetromino.transform.position; OnlineManager.Instance.Session?.RPC_TetrominoMoved(2, currentActiveIndex, p.x, p.y, currentTetromino.transform.eulerAngles.z); }
+        }
     }
 
     public void NewTetromino()
@@ -56,7 +96,11 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
             currentTetromino.transform.position = transform.position;
             currentTetromino.transform.localScale = new Vector3(1f, 1f, 1f);
             currentTetromino.GetComponent<Player2_TetrisBlock>().enabled = true;
+            int activeIndex = nextTetrominoIndices[0];
+            currentActiveIndex = activeIndex;
             nextTetrominoes.RemoveAt(0);
+            nextTetrominoIndices.RemoveAt(0);
+            if (!OnlineManager.IsLocalTestMode) OnlineManager.Instance?.Session?.RPC_TetrominoSpawned(2, activeIndex);
 
             InstantiateNextTetromino();
         }
@@ -78,14 +122,59 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
             return;
         }
 
-        // Tetrominoes are local gameplay objects. Board/attack state is synced
-        // separately, so requiring NetworkObject here leaves the queue empty.
         GameObject nextTetromino = Instantiate(prefab, Vector3.zero, Quaternion.identity);
         nextTetromino.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
         nextTetromino.GetComponent<Player2_TetrisBlock>().enabled = false;
         nextTetrominoes.Add(nextTetromino);
+        nextTetrominoIndices.Add(currentIndex);
         spawnCount++;
         UpdateNextTetrominoPositions();
+    }
+
+    public void NotifyLocked(int[] x, int[] y)
+    {
+        if (x.Length < 4 || y.Length < 4) { Debug.LogError($"[Player2_TetrominoSpawner] Invalid lock cell count: x={x.Length}, y={y.Length}"); return; }
+        for (int i = 0; i < 4; i++) OnlineManager.Instance?.Session?.RPC_TetrominoLockedCell(2, currentActiveIndex, i, x[i], y[i]);
+    }
+    private bool IsRemotePlayer => OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient;
+    private void HandleRemoteSpawn(int player, int index)
+    {
+        if (gameEnded || player != 2 || !IsRemotePlayer || index < 0 || index >= Tetrominoes.Length) return;
+        if (remoteTetromino != null) Destroy(remoteTetromino);
+        remoteTetromino = Instantiate(Tetrominoes[index], transform.position, Quaternion.identity);
+        remoteTetromino.GetComponent<Player2_TetrisBlock>().enabled = false;
+        remoteTetromino.transform.localScale = Vector3.one;
+        remoteActiveIndex = index;
+        remoteAwaitingNextSpawn = false;
+    }
+    private void HandleRemoteMove(int player, int index, float x, float y, float rotation)
+    {
+        if (gameEnded || remoteAwaitingNextSpawn || player != 2 || !IsRemotePlayer || index < 0 || index >= Tetrominoes.Length) return;
+        if (remoteTetromino == null || remoteActiveIndex != index) HandleRemoteSpawn(player, index);
+        if (remoteTetromino == null) return;
+        remoteTetromino.transform.SetPositionAndRotation(new Vector3(x, y, 0f), Quaternion.Euler(0f, 0f, rotation));
+    }
+    private void HandleRemoteLockCell(int player, int index, int cell, int x, int y)
+    {
+        if (gameEnded || player != 2 || !IsRemotePlayer || index < 0 || index >= Tetrominoes.Length || cell < 0 || cell > 3) return;
+        Player2_TetrisBlock.EnsureGridInitialized();
+        if (x < Player2_TetrisBlock.leftMostXAxis || x > Player2_TetrisBlock.width || y < Player2_TetrisBlock.bottomHeight || y > Player2_TetrisBlock.height) return;
+        if (cell == 0) { if (remoteTetromino != null) Destroy(remoteTetromino); remoteTetromino = null; remoteLockedCells.Clear(); remoteLockedRoot = Instantiate(Tetrominoes[index], Vector3.zero, Quaternion.identity); remoteLockedRoot.GetComponent<Player2_TetrisBlock>().enabled = false; remoteLockedRoot.transform.localScale = Vector3.one; foreach (Transform child in remoteLockedRoot.transform) remoteLockedCells.Add(child); }
+        if (remoteLockedRoot == null || cell >= remoteLockedCells.Count) return;
+        Transform lockedCell = remoteLockedCells[cell]; lockedCell.SetParent(null, true); lockedCell.position = new Vector3(x, y, 0f); Player2_TetrisBlock.grid_2[x, y] = lockedCell;
+        if (cell == 3) { Destroy(remoteLockedRoot); remoteLockedRoot = null; remoteLockedCells.Clear(); remoteActiveIndex = -1; remoteAwaitingNextSpawn = true; }
+    }
+    private void HandleRemoteLineDeleted(int player, int row)
+    {
+        if (player != 2 || !IsRemotePlayer || Player2_TetrisBlock.grid_2 == null) return;
+        for (int x = Player2_TetrisBlock.leftMostXAxis; x <= Player2_TetrisBlock.width; x++) { if (Player2_TetrisBlock.grid_2[x, row] != null) Destroy(Player2_TetrisBlock.grid_2[x, row].gameObject); Player2_TetrisBlock.grid_2[x, row] = null; }
+        for (int y = row + 1; y <= Player2_TetrisBlock.height; y++) for (int x = Player2_TetrisBlock.leftMostXAxis; x <= Player2_TetrisBlock.width; x++) if (Player2_TetrisBlock.grid_2[x, y] != null) { Player2_TetrisBlock.grid_2[x, y - 1] = Player2_TetrisBlock.grid_2[x, y]; Player2_TetrisBlock.grid_2[x, y] = null; Player2_TetrisBlock.grid_2[x, y - 1].position += Vector3.down; }
+    }
+    private void HandleGarbageRowAdded(int player, int emptyX)
+    {
+        if (player != 2 || gameEnded || !IsRemotePlayer) return;
+        Player2_TetrisBlock.EnsureGridInitialized();
+        FindAnyObjectByType<PvPLineController>()?.ApplyGarbageRow(player, emptyX);
     }
 
     private void UpdateNextTetrominoPositions()
@@ -102,6 +191,19 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
         {
             nextTetrominoes[i].transform.position = positions[i];
         }
+    }
+
+    public void ClearAllVisuals()
+    {
+        gameEnded = true;
+        startGame = false;
+        if (currentTetromino != null) currentTetromino.GetComponent<Player2_TetrisBlock>()?.DestroyGhostPiece();
+        if (currentTetromino != null) Destroy(currentTetromino);
+        if (holdTetromino != null && holdTetromino != currentTetromino) Destroy(holdTetromino);
+        if (remoteTetromino != null) Destroy(remoteTetromino);
+        if (remoteLockedRoot != null) Destroy(remoteLockedRoot);
+        foreach (GameObject queued in nextTetrominoes) if (queued != null) Destroy(queued);
+        nextTetrominoes.Clear(); nextTetrominoIndices.Clear(); remoteLockedCells.Clear();
     }
 
     private bool CheckIfBlockHasAlreadySpawned(int index)

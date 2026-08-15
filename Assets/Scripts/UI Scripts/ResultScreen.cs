@@ -51,12 +51,15 @@ public class ResultScreen : MonoBehaviour
 
     private void OnEnable()
     {
+        ResetDisplay();
         if (OnlineManager.Instance != null) OnlineManager.Instance.OnDisconnectedEvent += HandleDisconnected;
 
         if (Session != null)
         {
             Session.OnSyncP1Values += HandleSyncP1Values;
             Session.OnSyncP2Values += HandleSyncP2Values;
+            if (Session.HasP1Result) HandleSyncP1Values(Session.P1Pieces, Session.P1Lines, Session.P1Skills, Session.P1Pps, Session.P1Lpm);
+            if (Session.HasP2Result) HandleSyncP2Values(Session.P2Pieces, Session.P2Lines, Session.P2Skills, Session.P2Pps, Session.P2Lpm);
         }
 
         if (PvPLineController.P1_roundWon > PvPLineController.P2_roundWon)
@@ -82,6 +85,26 @@ public class ResultScreen : MonoBehaviour
         }
     }
 
+    private void ResetDisplay()
+    {
+        if (p1_score_UI != null) p1_score_UI.text = "0";
+        if (p1_piecesPlaced_UI != null) p1_piecesPlaced_UI.text = "0";
+        if (p1_piecesPerSecond_UI != null) p1_piecesPerSecond_UI.text = "0.00";
+        if (p1_lines_UI != null) p1_lines_UI.text = "0";
+        if (p1_linesPerMinute_UI != null) p1_linesPerMinute_UI.text = "0.00";
+        if (p1_activeSkillUsed_UI != null) p1_activeSkillUsed_UI.text = "0";
+        if (p2_score_UI != null) p2_score_UI.text = "0";
+        if (p2_piecesPlaced_UI != null) p2_piecesPlaced_UI.text = "0";
+        if (p2_piecesPerSecond_UI != null) p2_piecesPerSecond_UI.text = "0.00";
+        if (p2_lines_UI != null) p2_lines_UI.text = "0";
+        if (p2_linesPerMinute_UI != null) p2_linesPerMinute_UI.text = "0.00";
+        if (p2_activeSkillUsed_UI != null) p2_activeSkillUsed_UI.text = "0";
+        if (p1Win != null) p1Win.SetActive(false);
+        if (p1Lose != null) p1Lose.SetActive(false);
+        if (p2Win != null) p2Win.SetActive(false);
+        if (p2Lose != null) p2Lose.SetActive(false);
+    }
+
     private void OnDisable()
     {
         if (OnlineManager.Instance != null) OnlineManager.Instance.OnDisconnectedEvent -= HandleDisconnected;
@@ -98,7 +121,7 @@ public class ResultScreen : MonoBehaviour
         Player1_TetrisBlock.piecesPerSecond = (float)Player1_TetrisBlock.numberOfBlocksPlaced / StartGameMatch.timeElapsed;
         Player1_TetrisBlock.linesPerMinute = ((float)Player1_TetrisBlock.numberOfLinesDeleted / StartGameMatch.timeElapsed) * 60f;
 
-        Session?.RPC_SyncP1Values(Player1_TetrisBlock.piecesPerSecond, Player1_TetrisBlock.linesPerMinute);
+        Session?.RPC_SyncP1Values(Player1_TetrisBlock.numberOfBlocksPlaced, Player1_TetrisBlock.numberOfLinesDeleted, Player1_TetrisBlock.numberOfActiveSkillUsed, Player1_TetrisBlock.piecesPerSecond, Player1_TetrisBlock.linesPerMinute);
     }
 
     void CalculateAndUpdateP2Values()
@@ -107,27 +130,27 @@ public class ResultScreen : MonoBehaviour
 
         Player2_TetrisBlock.linesPerMinute = ((float)Player2_TetrisBlock.numberOfLinesDeleted / StartGameMatch.timeElapsed) * 60f;
 
-        Session?.RPC_SyncP2Values(Player2_TetrisBlock.piecesPerSecond, Player2_TetrisBlock.linesPerMinute);
+        Session?.RPC_SyncP2Values(Player2_TetrisBlock.numberOfBlocksPlaced, Player2_TetrisBlock.numberOfLinesDeleted, Player2_TetrisBlock.numberOfActiveSkillUsed, Player2_TetrisBlock.piecesPerSecond, Player2_TetrisBlock.linesPerMinute);
     }
 
-    private void HandleSyncP1Values(float piecesPerSecond, float linesPerMinute)
+    private void HandleSyncP1Values(int pieces, int lines, int skills, float piecesPerSecond, float linesPerMinute)
     {
         p1_score_UI.text = PvPLineController.P1_roundWon.ToString();
-        p1_piecesPlaced_UI.text = Player1_TetrisBlock.numberOfBlocksPlaced.ToString();
+        p1_piecesPlaced_UI.text = pieces.ToString();
         p1_piecesPerSecond_UI.text = float.IsNaN(piecesPerSecond) ? "0.00" : piecesPerSecond.ToString("F2");
-        p1_lines_UI.text = Player1_TetrisBlock.numberOfLinesDeleted.ToString();
+        p1_lines_UI.text = lines.ToString();
         p1_linesPerMinute_UI.text = float.IsNaN(linesPerMinute) ? "0.00" : linesPerMinute.ToString("F2");
-        p1_activeSkillUsed_UI.text = Player1_TetrisBlock.numberOfActiveSkillUsed.ToString();
+        p1_activeSkillUsed_UI.text = skills.ToString();
     }
 
-    private void HandleSyncP2Values(float piecesPerSecond, float linesPerMinute)
+    private void HandleSyncP2Values(int pieces, int lines, int skills, float piecesPerSecond, float linesPerMinute)
     {
         p2_score_UI.text = PvPLineController.P2_roundWon.ToString();
-        p2_piecesPlaced_UI.text = Player2_TetrisBlock.numberOfBlocksPlaced.ToString();
+        p2_piecesPlaced_UI.text = pieces.ToString();
         p2_piecesPerSecond_UI.text = float.IsNaN(piecesPerSecond) ? "0.00" : piecesPerSecond.ToString("F2");
-        p2_lines_UI.text = Player2_TetrisBlock.numberOfLinesDeleted.ToString();
+        p2_lines_UI.text = lines.ToString();
         p2_linesPerMinute_UI.text = float.IsNaN(linesPerMinute) ? "0.00" : linesPerMinute.ToString("F2");
-        p2_activeSkillUsed_UI.text = Player2_TetrisBlock.numberOfActiveSkillUsed.ToString();
+        p2_activeSkillUsed_UI.text = skills.ToString();
     }
 
     public void ReturnToLobby()

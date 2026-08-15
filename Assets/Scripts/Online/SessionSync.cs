@@ -1,10 +1,12 @@
 using System;
 using Fusion;
+using UnityEngine;
 
 public class SessionSync : NetworkBehaviour
 {
     public override void Spawned()
     {
+        DontDestroyOnLoad(gameObject);
         OnlineManager.Instance?.RegisterSession(this);
     }
 
@@ -34,6 +36,11 @@ public class SessionSync : NetworkBehaviour
     public event Action<int> OnPlayer2RowUp;
     public event Action<int, int> OnPlayer1InputOnGrid;
     public event Action<int, int> OnPlayer2InputOnGrid;
+    public event Action<int, int> OnTetrominoSpawned;
+    public event Action<int, int, float, float, float> OnTetrominoMoved;
+    public event Action<int, int, int, int, int> OnTetrominoLockedCell;
+    public event Action<int, int> OnTetrominoLineDeleted;
+    public event Action<int, int> OnGarbageRowAdded;
     public event Action<int> OnP1UpdateTrashGauge;
     public event Action<int> OnP2UpdateTrashGauge;
     public event Action<string> OnShowResult;
@@ -44,6 +51,12 @@ public class SessionSync : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Player2RowUp(int rows) => OnPlayer2RowUp?.Invoke(rows);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Player1InputOnGrid(int x, int y) => OnPlayer1InputOnGrid?.Invoke(x, y);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Player2InputOnGrid(int x, int y) => OnPlayer2InputOnGrid?.Invoke(x, y);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_TetrominoSpawned(int player, int index) => OnTetrominoSpawned?.Invoke(player, index);
+    [Rpc(RpcSources.All, RpcTargets.All, Channel = RpcChannel.Unreliable)]
+    public void RPC_TetrominoMoved(int player, int index, float x, float y, float rotation) => OnTetrominoMoved?.Invoke(player, index, x, y, rotation);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_TetrominoLockedCell(int player, int index, int cell, int x, int y) => OnTetrominoLockedCell?.Invoke(player, index, cell, x, y);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_TetrominoLineDeleted(int player, int row) => OnTetrominoLineDeleted?.Invoke(player, row);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_GarbageRowAdded(int player, int emptyX) => OnGarbageRowAdded?.Invoke(player, emptyX);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_P1UpdateTrashGauge(int rows) => OnP1UpdateTrashGauge?.Invoke(rows);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_P2UpdateTrashGauge(int rows) => OnP2UpdateTrashGauge?.Invoke(rows);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_ShowResult(string player) => OnShowResult?.Invoke(player);
@@ -138,10 +151,26 @@ public class SessionSync : NetworkBehaviour
     #endregion
 
     #region 결과 화면 (ResultScreen)
-    public event Action<float, float> OnSyncP1Values;
-    public event Action<float, float> OnSyncP2Values;
+    public event Action<int, int, int, float, float> OnSyncP1Values;
+    public event Action<int, int, int, float, float> OnSyncP2Values;
+    public bool HasP1Result { get; private set; }
+    public bool HasP2Result { get; private set; }
+    public int P1Pieces { get; private set; } public int P1Lines { get; private set; } public int P1Skills { get; private set; }
+    public int P2Pieces { get; private set; } public int P2Lines { get; private set; } public int P2Skills { get; private set; }
+    public float P1Pps { get; private set; } public float P1Lpm { get; private set; }
+    public float P2Pps { get; private set; } public float P2Lpm { get; private set; }
 
-    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_SyncP1Values(float piecesPerSecond, float linesPerMinute) => OnSyncP1Values?.Invoke(piecesPerSecond, linesPerMinute);
-    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_SyncP2Values(float piecesPerSecond, float linesPerMinute) => OnSyncP2Values?.Invoke(piecesPerSecond, linesPerMinute);
+    public void ResetResultCache()
+    {
+        HasP1Result = false;
+        HasP2Result = false;
+        P1Pieces = P1Lines = P1Skills = 0;
+        P2Pieces = P2Lines = P2Skills = 0;
+        P1Pps = P1Lpm = 0f;
+        P2Pps = P2Lpm = 0f;
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_SyncP1Values(int pieces, int lines, int skills, float piecesPerSecond, float linesPerMinute) { HasP1Result = true; P1Pieces = pieces; P1Lines = lines; P1Skills = skills; P1Pps = piecesPerSecond; P1Lpm = linesPerMinute; OnSyncP1Values?.Invoke(pieces, lines, skills, piecesPerSecond, linesPerMinute); }
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_SyncP2Values(int pieces, int lines, int skills, float piecesPerSecond, float linesPerMinute) { HasP2Result = true; P2Pieces = pieces; P2Lines = lines; P2Skills = skills; P2Pps = piecesPerSecond; P2Lpm = linesPerMinute; OnSyncP2Values?.Invoke(pieces, lines, skills, piecesPerSecond, linesPerMinute); }
     #endregion
 }

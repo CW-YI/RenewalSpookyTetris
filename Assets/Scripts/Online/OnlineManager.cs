@@ -4,6 +4,7 @@ using System.Linq;
 using Fusion;
 using Fusion.Sockets;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Photon Fusion 2 NetworkRunner를 소유하고 세션 연결/매치메이킹을 담당하는 싱글턴입니다.
@@ -58,6 +59,7 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     public event Action<PlayerRef> OnPlayerLeftSession;
     public event Action OnSessionAvailable;
     public event Action<int, int, int> OnCharacterSelectState;
+    public event Action<int, int> OnGarbageRowReliable;
 
     private int startRequestVersion;
     private int reliableMessageSequence;
@@ -73,6 +75,23 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
 
         Instance = this;
         DontDestroyOnLoad(gameObject);
+        SceneManager.sceneLoaded += HandleUnitySceneLoaded;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) SceneManager.sceneLoaded -= HandleUnitySceneLoaded;
+    }
+
+    private void HandleUnitySceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (Runner != null && Runner.IsRunning) StartCoroutine(EnsureSessionAfterSceneLoad());
+    }
+
+    private System.Collections.IEnumerator EnsureSessionAfterSceneLoad()
+    {
+        yield return null;
+        TrySpawnSessionSync();
     }
 
     private void Start()
@@ -301,6 +320,18 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
         return reliableStateCache.TryGetValue(messageType * 10 + playerSlot, out value);
     }
 
+    public void SendGarbageRowReliable(int playerSlot, int emptyX)
+    {
+        if (Runner == null || !Runner.IsRunning) return;
+        byte[] payload = { 2, (byte)playerSlot, (byte)emptyX, 0 };
+        foreach (PlayerRef player in Runner.ActivePlayers)
+        {
+            if (player == Runner.LocalPlayer) continue;
+            var key = ReliableKey.FromInts(0x47415242, ++reliableMessageSequence, playerSlot, emptyX);
+            Runner.SendReliableDataToPlayer(player, key, payload);
+        }
+    }
+
     #region INetworkRunnerCallbacks
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
@@ -319,15 +350,22 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList) { }
     public void OnCustomAuthenticationResponse(NetworkRunner runner, Dictionary<string, object> data) { }
     public void OnHostMigration(NetworkRunner runner, HostMigrationToken hostMigrationToken) { }
-    public void OnSceneLoadDone(NetworkRunner runner) { }
+    public void OnSceneLoadDone(NetworkRunner runner) => TrySpawnSessionSync();
     public void OnSceneLoadStart(NetworkRunner runner) { }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data)
     {
-        if (data.Length != 4 || data[0] != 1) return;
-        reliableStateCache[data[1] * 10 + data[2]] = data[3];
-        OnCharacterSelectState?.Invoke(data[1], data[2], data[3]);
+        if (data.Length != 4) return;
+        if (data[0] == 1)
+        {
+            reliableStateCache[data[1] * 10 + data[2]] = data[3];
+            OnCharacterSelectState?.Invoke(data[1], data[2], data[3]);
+        }
+        else if (data[0] == 2)
+        {
+            OnGarbageRowReliable?.Invoke(data[1], data[2]);
+        }
     }
     public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
     #endregion

@@ -253,6 +253,7 @@ public class StartGameMatch : MonoBehaviour
 
     private IEnumerator CountDownToStartGame()
     {
+        ResetMatchValues();
         Debug.Log("[StartGameMatch] CountDownToStartGame 코루틴 진입, 2초 대기 시작");
         yield return new WaitForSeconds(2f);
         Debug.Log($"[StartGameMatch] GamePlayer1/2 SetActive(true) 호출 직전. GamePlayer1={(GamePlayer1 == null ? "null!!" : "있음")}, GamePlayer2={(GamePlayer2 == null ? "null!!" : "있음")}");
@@ -273,6 +274,8 @@ public class StartGameMatch : MonoBehaviour
         CountDownImage.sprite = CountDownImages[0];
         yield return new WaitForSeconds(1f);
         CountDown.SetActive(false);
+        startTime = Time.time;
+        timeElapsed = 0f;
         gameStarted = true;
 
         VsPlayer1object.SetActive(false); VsPlayer2object.SetActive(false);
@@ -291,6 +294,23 @@ public class StartGameMatch : MonoBehaviour
             if (!OnlineManager.Instance.IsMasterClient) player2startGame.StartGame();
         }
         Debug.Log("[StartGameMatch] CountDownToStartGame 코루틴 완료");
+    }
+
+    private void ResetMatchValues()
+    {
+        Player1_TetrisBlock.ResetMatchStatistics();
+        Player2_TetrisBlock.ResetMatchStatistics();
+        PvPLineController.P1_roundWon = 0;
+        PvPLineController.P2_roundWon = 0;
+        timeElapsed = 0f;
+        lineController?.ResetMatchValues();
+        OnlineManager.Instance?.Session?.ResetResultCache();
+    }
+
+    public void HideGameBoards()
+    {
+        if (GamePlayer1 != null) GamePlayer1.SetActive(false);
+        if (GamePlayer2 != null) GamePlayer2.SetActive(false);
     }
 
     private void Update()
