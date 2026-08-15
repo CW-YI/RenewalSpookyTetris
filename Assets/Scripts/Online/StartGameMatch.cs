@@ -298,12 +298,19 @@ public class StartGameMatch : MonoBehaviour
 
     private void ResetMatchValues()
     {
+        Player1_TetrisBlock.leftMostXAxis = 9;
+        Player1_TetrisBlock.width = 18;
+        Player1_TetrisBlock.bottomHeight = 3;
+        Player2_TetrisBlock.leftMostXAxis = 32;
+        Player2_TetrisBlock.width = 41;
+        Player2_TetrisBlock.bottomHeight = 3;
         Player1_TetrisBlock.ResetMatchStatistics();
         Player2_TetrisBlock.ResetMatchStatistics();
         PvPLineController.P1_roundWon = 0;
         PvPLineController.P2_roundWon = 0;
         timeElapsed = 0f;
         lineController?.ResetMatchValues();
+        FindAnyObjectByType<GameCharacter>()?.ResetForNewMatch();
         OnlineManager.Instance?.Session?.ResetResultCache();
     }
 

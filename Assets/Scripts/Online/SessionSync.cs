@@ -94,7 +94,7 @@ public class SessionSync : NetworkBehaviour
     public event Action OnMummySetBoolAsTrueP1;
     public event Action OnMummySetBoolAsTrueP2;
     public event Action<int> OnMummyBlockGrid;
-    public event Action OnMummyActiveAbilityRequested;
+    public event Action<int> OnMummyActiveAbilityRequested;
     public event Action<int, int> OnMummyShowWarning;
     public event Action<int, int> OnMummyCreateBlocks;
     public event Action<int, int> OnMummyDestroyBlocks;
@@ -102,7 +102,7 @@ public class SessionSync : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_SetBoolAsTrueP1() => OnMummySetBoolAsTrueP1?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_SetBoolAsTrueP2() => OnMummySetBoolAsTrueP2?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_BlockGrid(int player) => OnMummyBlockGrid?.Invoke(player);
-    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_ActiveAbilityRequested() => OnMummyActiveAbilityRequested?.Invoke();
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_ActiveAbilityRequested(int player) => OnMummyActiveAbilityRequested?.Invoke(player);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_ShowWarning(int leftMostX, int highestY) => OnMummyShowWarning?.Invoke(leftMostX, highestY);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_CreateBlocks(int leftMostX, int highestY) => OnMummyCreateBlocks?.Invoke(leftMostX, highestY);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_DestroyBlocks(int leftMostX, int highestY) => OnMummyDestroyBlocks?.Invoke(leftMostX, highestY);

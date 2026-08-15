@@ -10,45 +10,59 @@ public class Puppeteer : MonoBehaviour
     public StartGameMatch startGameMatch;
     public PvPLineController pvpLineController;
 
-    bool P1_Passive_isTrue = false;
-    bool P2_Passive_isTrue = false;
-
     public Animator animator_p1;
     public Animator animator_p2;
 
-    private string[] requiredTags = { "L", "J", "Z", "S", "T", "O", "I" };
-
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+    private SessionSync subscribedSession;
+    private bool initialized;
 
     void Start()
     {
-        Player1_TetrisBlock.OnSendGarbageLinesToOpponent += P1_CheckPassive;
-        Player2_TetrisBlock.OnSendGarbageLinesToOpponent += P2_CheckPassive;
-        Initialize();
+        Player1_TetrisBlock.OnSpecialColorLineCleared += P1_CheckPassive;
+        Player2_TetrisBlock.OnSpecialColorLineCleared += P2_CheckPassive;
     }
 
     private void OnDestroy()
     {
-        Player1_TetrisBlock.OnSendGarbageLinesToOpponent -= P1_CheckPassive;
-        Player2_TetrisBlock.OnSendGarbageLinesToOpponent -= P2_CheckPassive;
+        Player1_TetrisBlock.OnSpecialColorLineCleared -= P1_CheckPassive;
+        Player2_TetrisBlock.OnSpecialColorLineCleared -= P2_CheckPassive;
     }
 
     private void OnEnable()
     {
-        if (Session == null) return;
-        Session.OnPuppeteerSetBoolAsTrueP1 += HandleSetBoolAsTrueP1;
-        Session.OnPuppeteerSetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnSessionAvailable += SubscribeSession;
+        SubscribeSession();
     }
 
     private void OnDisable()
     {
-        if (Session == null) return;
-        Session.OnPuppeteerSetBoolAsTrueP1 -= HandleSetBoolAsTrueP1;
-        Session.OnPuppeteerSetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnSessionAvailable -= SubscribeSession;
+        UnsubscribeSession();
+    }
+
+    private void SubscribeSession()
+    {
+        SessionSync session = Session;
+        if (session == null || session == subscribedSession) return;
+        UnsubscribeSession();
+        subscribedSession = session;
+        session.OnPuppeteerSetBoolAsTrueP1 += HandleSetBoolAsTrueP1;
+        session.OnPuppeteerSetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
+    }
+
+    private void UnsubscribeSession()
+    {
+        if (subscribedSession == null) return;
+        subscribedSession.OnPuppeteerSetBoolAsTrueP1 -= HandleSetBoolAsTrueP1;
+        subscribedSession.OnPuppeteerSetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
+        subscribedSession = null;
     }
 
     void Update()
     {
+        if (subscribedSession == null) SubscribeSession();
+        if (startGameMatch.gameStarted && !initialized) { Initialize(); initialized = true; }
         if (startGameMatch.gameStarted && Input.GetKeyDown(KeyCode.A)) UseActive();
     }
 
@@ -74,15 +88,11 @@ public class Puppeteer : MonoBehaviour
 
     void HandleSetBoolAsTrueP1()
     {
-        gameCharacter.player1_skill_6 = true;
-        gameCharacter.player1_maxSkillGauge = 6.0f;
-        gameCharacter.player1_currentSkillGauge = 0f;
+        gameCharacter.ConfigureSkill(1, 6f, 6);
     }
     void HandleSetBoolAsTrueP2()
     {
-        gameCharacter.player2_skill_6 = true;
-        gameCharacter.player2_maxSkillGauge = 6.0f;
-        gameCharacter.player2_currentSkillGauge = 0f;
+        gameCharacter.ConfigureSkill(2, 6f, 6);
     }
     #endregion
 
@@ -97,9 +107,10 @@ public class Puppeteer : MonoBehaviour
         if (OnlineManager.Instance.IsMasterClient && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
             animator_p1.SetTrigger("Attack");
-            gameCharacter.player1_currentSkillGauge = 0f;
             int count = 0;
             Player1_TetrisBlock tetrisBlock = FindAnyObjectByType<Player1_TetrisBlock>();
+            if (tetrisBlock == null || tetrisBlock.transform.childCount < 4) return;
+            if (!HasFourEmptyCells(Player1_TetrisBlock.grid_1, Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.width, Player1_TetrisBlock.bottomHeight, Player1_TetrisBlock.height)) return;
 
             Transform block1, block2, block3, block4;
             block1 = tetrisBlock.gameObject.transform.GetChild(0);
@@ -120,14 +131,24 @@ public class Puppeteer : MonoBehaviour
                             case 3: block4.transform.position = new Vector3(x, y, 0); Player1_TetrisBlock.grid_1[x, y] = block4; count++; break;
                         }
 
-            tetrisBlock.DeleteBlock();
+            if (count == 4)
+            {
+                FindAnyObjectByType<Player1_TetrominoSpawner>()?.NotifyLocked(
+                    new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
+                    new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
+                gameCharacter.ConsumeSkillGauge(1);
+                Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
+                tetrisBlock.DeleteBlock();
+                Destroy(tetrisBlock.gameObject);
+            }
         }
         else if (!OnlineManager.Instance.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
         {
             animator_p2.SetTrigger("Attack");
-            gameCharacter.player2_currentSkillGauge = 0f;
             int count = 0;
             Player2_TetrisBlock tetrisBlock = FindAnyObjectByType<Player2_TetrisBlock>();
+            if (tetrisBlock == null || tetrisBlock.transform.childCount < 4) return;
+            if (!HasFourEmptyCells(Player2_TetrisBlock.grid_2, Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width, Player2_TetrisBlock.bottomHeight, Player2_TetrisBlock.height)) return;
             Transform block1, block2, block3, block4;
             block1 = tetrisBlock.gameObject.transform.GetChild(0);
             block2 = tetrisBlock.gameObject.transform.GetChild(1);
@@ -147,50 +168,42 @@ public class Puppeteer : MonoBehaviour
                             case 3: block4.transform.position = new Vector3(x, y, 0); Player2_TetrisBlock.grid_2[x, y] = block4; count++; break;
                         }
 
-            tetrisBlock.DeleteBlock();
+            if (count == 4)
+            {
+                FindAnyObjectByType<Player2_TetrominoSpawner>()?.NotifyLocked(
+                    new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
+                    new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
+                gameCharacter.ConsumeSkillGauge(2);
+                Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
+                tetrisBlock.DeleteBlock();
+                Destroy(tetrisBlock.gameObject);
+            }
         }
     }
     #endregion
 
+    private bool HasFourEmptyCells(Transform[,] grid, int left, int right, int bottom, int top)
+    {
+        if (grid == null) return false;
+        int empty = 0;
+        for (int y = bottom; y < top; y++)
+            for (int x = left; x <= right; x++)
+                if (grid[x, y] == null && ++empty >= 4) return true;
+        return false;
+    }
+
     #region passive
 
-    void P1_CheckPassive(int rows, string player)
+    void P1_CheckPassive()
     {
-        for (int y = Player1_TetrisBlock.bottomHeight; y < Player1_TetrisBlock.height; ++y)
-        {
-            if (CheckAllTagsInLine(Player1_TetrisBlock.grid_1, y))
-            {
-                pvpLineController.rowsToAddPlayer1 += 1;
-                Debug.Log("Player 1: All tags are present in line " + y);
-            }
-        }
+        if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient && OnlineManager.LocalSelectedCharacterName == "Puppeteer")
+            Session?.RPC_GarbageLinePlusFromPlayer1(1);
     }
 
-    void P2_CheckPassive(int rows, string player)
+    void P2_CheckPassive()
     {
-        for (int y = Player2_TetrisBlock.bottomHeight; y < Player2_TetrisBlock.height; ++y)
-        {
-            if (CheckAllTagsInLine(Player2_TetrisBlock.grid_2, y))
-            {
-                pvpLineController.rowsToAddPlayer1 += 1;
-                Debug.Log("Player 2: All tags are present in line " + y);
-            }
-        }
-    }
-    bool CheckAllTagsInLine(Transform[,] grid, int y)
-    {
-        HashSet<string> foundTags = new HashSet<string>();
-
-        for (int x = 0; x < grid.GetLength(0); ++x)
-            if (grid[x, y] != null)
-                foreach (string tag in requiredTags)
-                    if (grid[x, y].CompareTag(tag))
-                    {
-                        foundTags.Add(tag);
-                        break;
-                    }
-
-        return foundTags.Count == requiredTags.Length;
+        if (OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient && OnlineManager.LocalSelectedCharacterName == "Puppeteer")
+            Session?.RPC_GarbageLinePlusFromPlayer2(1);
     }
     #endregion
 }

@@ -22,8 +22,10 @@ public class Mummy : MonoBehaviour
     int P2_original_left = 32;
     int P2_original_width = 41;
     int P2_original_bottom = 3;
+    bool hasInitialized;
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+    private SessionSync subscribedSession;
 
     private void Start()
     {
@@ -32,11 +34,12 @@ public class Mummy : MonoBehaviour
 
     private void Update()
     {
+        if (subscribedSession == null) SubscribeSession();
         // 원본 코드 그대로 보존: gameStarted가 true인 동안 매 프레임 Initialize()가 호출됩니다.
         // 원본에는 재실행을 막는 가드(hasInit 등)가 없어서, Mummy를 선택한 클라이언트에서는
         // BlockGrid RPC가 매 프레임 다시 브로드캐스트되어 unremoveable_Block이 계속 추가로 생성될 수 있습니다.
         // 이는 원본 PUN2 코드에도 이미 존재하던 동작이라 그대로 유지했습니다 (버그로 보이면 별도로 알려주세요).
-        if (startGameMatch.gameStarted) Initialize();
+        if (startGameMatch.gameStarted && !hasInitialized) Initialize();
         Trigger_MummyActive();
     }
 
@@ -48,28 +51,42 @@ public class Mummy : MonoBehaviour
 
     private void OnEnable()
     {
-        if (Session == null) return;
-
-        Session.OnMummySetBoolAsTrueP1 += HandleSetBoolAsTrueP1;
-        Session.OnMummySetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
-        Session.OnMummyBlockGrid += HandleBlockGrid;
-        Session.OnMummyActiveAbilityRequested += HandleMummyActiveAbilityRequested;
-        Session.OnMummyShowWarning += HandleShowWarning;
-        Session.OnMummyCreateBlocks += HandleCreateBlocks;
-        Session.OnMummyDestroyBlocks += HandleDestroyBlocks;
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnSessionAvailable += SubscribeSession;
+        SubscribeSession();
     }
 
     private void OnDisable()
     {
-        if (Session == null) return;
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnSessionAvailable -= SubscribeSession;
+        UnsubscribeSession();
+    }
 
-        Session.OnMummySetBoolAsTrueP1 -= HandleSetBoolAsTrueP1;
-        Session.OnMummySetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
-        Session.OnMummyBlockGrid -= HandleBlockGrid;
-        Session.OnMummyActiveAbilityRequested -= HandleMummyActiveAbilityRequested;
-        Session.OnMummyShowWarning -= HandleShowWarning;
-        Session.OnMummyCreateBlocks -= HandleCreateBlocks;
-        Session.OnMummyDestroyBlocks -= HandleDestroyBlocks;
+    private void SubscribeSession()
+    {
+        SessionSync session = Session;
+        if (session == null || session == subscribedSession) return;
+        UnsubscribeSession();
+        subscribedSession = session;
+        session.OnMummySetBoolAsTrueP1 += HandleSetBoolAsTrueP1;
+        session.OnMummySetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
+        session.OnMummyBlockGrid += HandleBlockGrid;
+        session.OnMummyActiveAbilityRequested += HandleMummyActiveAbilityRequested;
+        session.OnMummyShowWarning += HandleShowWarning;
+        session.OnMummyCreateBlocks += HandleCreateBlocks;
+        session.OnMummyDestroyBlocks += HandleDestroyBlocks;
+    }
+
+    private void UnsubscribeSession()
+    {
+        if (subscribedSession == null) return;
+        subscribedSession.OnMummySetBoolAsTrueP1 -= HandleSetBoolAsTrueP1;
+        subscribedSession.OnMummySetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
+        subscribedSession.OnMummyBlockGrid -= HandleBlockGrid;
+        subscribedSession.OnMummyActiveAbilityRequested -= HandleMummyActiveAbilityRequested;
+        subscribedSession.OnMummyShowWarning -= HandleShowWarning;
+        subscribedSession.OnMummyCreateBlocks -= HandleCreateBlocks;
+        subscribedSession.OnMummyDestroyBlocks -= HandleDestroyBlocks;
+        subscribedSession = null;
     }
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -83,7 +100,7 @@ public class Mummy : MonoBehaviour
 
         if (OnlineManager.LocalSelectedCharacterName != "Mummy")
         {
-            enabled = false;
+            hasInitialized = true;
             return;
         }
 
@@ -109,25 +126,26 @@ public class Mummy : MonoBehaviour
             gameCharacter.player2_skill_4 = true;
             Session?.RPC_Mummy_SetBoolAsTrueP2();
         }
+        hasInitialized = true;
     }
 
     // 참고: 원본의 Uninit()은 어디서도 호출되지 않는 죽은 코드였기 때문에 이관 과정에서 제외했습니다.
 
     void HandleSetBoolAsTrueP1()
     {
-        gameCharacter.player1_skill_4 = true;
-        gameCharacter.player1_skill_6 = false;
-        gameCharacter.player1_maxSkillGauge = 4.0f;
-        gameCharacter.player1_currentSkillGauge = 0f;
-        Player1_TetrisBlock.highestHeight += 4;
+        Player1_TetrisBlock.leftMostXAxis = 10;
+        Player1_TetrisBlock.width = 17;
+        Player1_TetrisBlock.bottomHeight = 7;
+        gameCharacter.ConfigureSkill(1, 4f, 4);
+        Player1_TetrisBlock.highestHeight = Player1_TetrisBlock.bottomHeight;
     }
     void HandleSetBoolAsTrueP2()
     {
-        gameCharacter.player2_skill_4 = true;
-        gameCharacter.player2_skill_6 = false;
-        gameCharacter.player2_maxSkillGauge = 4.0f;
-        gameCharacter.player2_currentSkillGauge = 0f;
-        Player2_TetrisBlock.highestHeight += 4;
+        Player2_TetrisBlock.leftMostXAxis = 33;
+        Player2_TetrisBlock.width = 40;
+        Player2_TetrisBlock.bottomHeight = 7;
+        gameCharacter.ConfigureSkill(2, 4f, 4);
+        Player2_TetrisBlock.highestHeight = Player2_TetrisBlock.bottomHeight;
     }
 
     void HandleBlockGrid(int player)
@@ -182,7 +200,7 @@ public class Mummy : MonoBehaviour
             {
                 if (OnlineManager.LocalSelectedCharacterName == "Mummy")
                 {
-                    Session?.RPC_Mummy_ActiveAbilityRequested();
+                    Session?.RPC_Mummy_ActiveAbilityRequested(1);
                     animator_p1.SetTrigger("Attack");
                 }
             }
@@ -190,15 +208,17 @@ public class Mummy : MonoBehaviour
             {
                 if (OnlineManager.LocalSelectedCharacterName == "Mummy")
                 {
-                    Session?.RPC_Mummy_ActiveAbilityRequested();
+                    Session?.RPC_Mummy_ActiveAbilityRequested(2);
                     animator_p2.SetTrigger("Attack");
                 }
             }
         }
     }
 
-    void HandleMummyActiveAbilityRequested()
+    void HandleMummyActiveAbilityRequested(int player)
     {
+        if (player == 1 && !OnlineManager.Instance.IsMasterClient) return;
+        if (player == 2 && OnlineManager.Instance.IsMasterClient) return;
         StartCoroutine(Mummy_ActiveAbility());
     }
 
@@ -271,38 +291,38 @@ public class Mummy : MonoBehaviour
 
     void HandleCreateBlocks(int leftMostX, int highestY)
     {
-        GameObject block1 = Instantiate(unremoveable_Block, new Vector3(leftMostX + 2, highestY + 3, 0), Quaternion.identity);
-        GameObject block2 = Instantiate(unremoveable_Block, new Vector3(leftMostX + 5, highestY + 3, 0), Quaternion.identity);
+        int targetY = Mathf.Clamp(highestY + 3, 0, Player1_TetrisBlock.height);
+        GameObject block1 = Instantiate(unremoveable_Block, new Vector3(leftMostX + 2, targetY, 0), Quaternion.identity);
+        GameObject block2 = Instantiate(unremoveable_Block, new Vector3(leftMostX + 5, targetY, 0), Quaternion.identity);
 
         if (leftMostX < Player1_TetrisBlock.width)
         {
-            Player1_TetrisBlock.grid_1[leftMostX + 2, highestY + 3] = block1.transform;
-            Player1_TetrisBlock.grid_1[leftMostX + 5, highestY + 3] = block2.transform;
+            Player1_TetrisBlock.grid_1[leftMostX + 2, targetY] = block1.transform;
+            Player1_TetrisBlock.grid_1[leftMostX + 5, targetY] = block2.transform;
         }
         else if (leftMostX > Player1_TetrisBlock.width)
         {
-            Player2_TetrisBlock.grid_2[leftMostX + 2, highestY + 3] = block1.transform;
-            Player2_TetrisBlock.grid_2[leftMostX + 5, highestY + 3] = block2.transform;
+            Player2_TetrisBlock.grid_2[leftMostX + 2, targetY] = block1.transform;
+            Player2_TetrisBlock.grid_2[leftMostX + 5, targetY] = block2.transform;
         }
     }
 
     void HandleDestroyBlocks(int leftMostX, int highestY)
     {
+        int targetY = Mathf.Clamp(highestY + 3, 0, Player1_TetrisBlock.height);
         if (leftMostX < Player1_TetrisBlock.width)
         {
-            Destroy(Player1_TetrisBlock.grid_1[leftMostX + 2, highestY + 3].gameObject);
-            Destroy(Player1_TetrisBlock.grid_1[leftMostX + 5, highestY + 3].gameObject);
-
-            Player1_TetrisBlock.grid_1[leftMostX + 5, highestY + 3] = null;
-            Player1_TetrisBlock.grid_1[leftMostX + 5, highestY + 3] = null;
+            if (Player1_TetrisBlock.grid_1[leftMostX + 2, targetY] != null) Destroy(Player1_TetrisBlock.grid_1[leftMostX + 2, targetY].gameObject);
+            if (Player1_TetrisBlock.grid_1[leftMostX + 5, targetY] != null) Destroy(Player1_TetrisBlock.grid_1[leftMostX + 5, targetY].gameObject);
+            Player1_TetrisBlock.grid_1[leftMostX + 2, targetY] = null;
+            Player1_TetrisBlock.grid_1[leftMostX + 5, targetY] = null;
         }
         else if (leftMostX > Player1_TetrisBlock.width)
         {
-            Destroy(Player2_TetrisBlock.grid_2[leftMostX + 2, highestY + 3].gameObject);
-            Destroy(Player2_TetrisBlock.grid_2[leftMostX + 5, highestY + 3].gameObject);
-
-            Player2_TetrisBlock.grid_2[leftMostX + 2, highestY + 3] = null;
-            Player2_TetrisBlock.grid_2[leftMostX + 5, highestY + 3] = null;
+            if (Player2_TetrisBlock.grid_2[leftMostX + 2, targetY] != null) Destroy(Player2_TetrisBlock.grid_2[leftMostX + 2, targetY].gameObject);
+            if (Player2_TetrisBlock.grid_2[leftMostX + 5, targetY] != null) Destroy(Player2_TetrisBlock.grid_2[leftMostX + 5, targetY].gameObject);
+            Player2_TetrisBlock.grid_2[leftMostX + 2, targetY] = null;
+            Player2_TetrisBlock.grid_2[leftMostX + 5, targetY] = null;
         }
     }
 }

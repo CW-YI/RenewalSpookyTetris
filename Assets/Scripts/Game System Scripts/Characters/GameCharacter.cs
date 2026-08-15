@@ -47,6 +47,7 @@ public class GameCharacter : MonoBehaviour
     bool isfindImage = false;
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+    private SessionSync subscribedSession;
 
     private void Awake()
     {
@@ -61,16 +62,32 @@ public class GameCharacter : MonoBehaviour
 
     private void OnEnable()
     {
-        if (Session == null) return;
-        Session.OnUpdateGaugePlayer1 += UpdateGaugePlayer1;
-        Session.OnUpdateGaugePlayer2 += UpdateGaugePlayer2;
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnSessionAvailable += SubscribeSession;
+        SubscribeSession();
     }
 
     private void OnDisable()
     {
-        if (Session == null) return;
-        Session.OnUpdateGaugePlayer1 -= UpdateGaugePlayer1;
-        Session.OnUpdateGaugePlayer2 -= UpdateGaugePlayer2;
+        if (OnlineManager.Instance != null) OnlineManager.Instance.OnSessionAvailable -= SubscribeSession;
+        UnsubscribeSession();
+    }
+
+    private void SubscribeSession()
+    {
+        SessionSync session = Session;
+        if (session == null || session == subscribedSession) return;
+        UnsubscribeSession();
+        subscribedSession = session;
+        session.OnUpdateGaugePlayer1 += UpdateGaugePlayer1;
+        session.OnUpdateGaugePlayer2 += UpdateGaugePlayer2;
+    }
+
+    private void UnsubscribeSession()
+    {
+        if (subscribedSession == null) return;
+        subscribedSession.OnUpdateGaugePlayer1 -= UpdateGaugePlayer1;
+        subscribedSession.OnUpdateGaugePlayer2 -= UpdateGaugePlayer2;
+        subscribedSession = null;
     }
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -88,6 +105,7 @@ public class GameCharacter : MonoBehaviour
 
     void Update()
     {
+        if (subscribedSession == null) SubscribeSession();
         if (OnlineManager.Instance == null) return;
 
         if (OnlineManager.Instance.IsMasterClient && !player1_hasUsedSpecialRecovery && (Player1_TetrisBlock.highestHeight > Player1_TetrisBlock.height * (2f / 3)))
@@ -127,13 +145,16 @@ public class GameCharacter : MonoBehaviour
         #region player 2
         if (!OnlineManager.Instance.IsMasterClient)
         {
+            Player2_TetrisBlock.OnAddToGridFunctionCalled -= Player2_BlockPlacement_IncreaseSkillGauge;
+            PvPLineController.OnGarbageLinesAddedToPlayer1 -= Player2_OnSendGarbageLines_IncreaseSkillGauge;
+            PvPLineController.OnGarbageLinesAddedToPlayer2 -= Player2_OnReceiveGarbageLines_IncreaseSkillGauge;
             Player2_TetrisBlock.OnAddToGridFunctionCalled += Player2_BlockPlacement_IncreaseSkillGauge;
             PvPLineController.OnGarbageLinesAddedToPlayer1 += Player2_OnSendGarbageLines_IncreaseSkillGauge;
             PvPLineController.OnGarbageLinesAddedToPlayer2 += Player2_OnReceiveGarbageLines_IncreaseSkillGauge;
 
-            player2_skillGauge_2.fillAmount = 0;
-            player2_skillGauge_4.fillAmount = 0;
-            player2_skillGauge_6.fillAmount = 0;
+            if (player2_skillGauge_2 != null) player2_skillGauge_2.fillAmount = 0;
+            if (player2_skillGauge_4 != null) player2_skillGauge_4.fillAmount = 0;
+            if (player2_skillGauge_6 != null) player2_skillGauge_6.fillAmount = 0;
             player2_currentSkillGauge = 0f;
         }
         #endregion
@@ -141,13 +162,16 @@ public class GameCharacter : MonoBehaviour
         #region player1
         if (OnlineManager.Instance.IsMasterClient)
         {
+            Player1_TetrisBlock.OnAddToGridFunctionCalled -= Player1_BlockPlacement_IncreaseSkillGauge;
+            PvPLineController.OnGarbageLinesAddedToPlayer2 -= Player1_OnSendGarbageLines_IncreaseSkillGauge;
+            PvPLineController.OnGarbageLinesAddedToPlayer1 -= Player1_OnReceiveGarbageLines_IncreaseSkillGauge;
             Player1_TetrisBlock.OnAddToGridFunctionCalled += Player1_BlockPlacement_IncreaseSkillGauge;
             PvPLineController.OnGarbageLinesAddedToPlayer2 += Player1_OnSendGarbageLines_IncreaseSkillGauge;
             PvPLineController.OnGarbageLinesAddedToPlayer1 += Player1_OnReceiveGarbageLines_IncreaseSkillGauge;
 
-            player1_skillGauge_2.fillAmount = 0;
-            player1_skillGauge_4.fillAmount = 0;
-            player1_skillGauge_6.fillAmount = 0;
+            if (player1_skillGauge_2 != null) player1_skillGauge_2.fillAmount = 0;
+            if (player1_skillGauge_4 != null) player1_skillGauge_4.fillAmount = 0;
+            if (player1_skillGauge_6 != null) player1_skillGauge_6.fillAmount = 0;
             player1_currentSkillGauge = 0f;
         }
         #endregion
@@ -167,6 +191,51 @@ public class GameCharacter : MonoBehaviour
                 if (Player2_TetrisBlock.bottomHeight != 3) Player2_TetrisBlock.bottomHeight = 3;
             }
         }
+    }
+
+    public void ResetForNewMatch()
+    {
+        player1_currentSkillGauge = 0f;
+        player2_currentSkillGauge = 0f;
+        player1_hasUsedSpecialRecovery = false;
+        player2_hasUsedSpecialRecovery = false;
+        if (player1_skillGauge_2 != null) player1_skillGauge_2.fillAmount = 0f;
+        if (player1_skillGauge_4 != null) player1_skillGauge_4.fillAmount = 0f;
+        if (player1_skillGauge_6 != null) player1_skillGauge_6.fillAmount = 0f;
+        if (player2_skillGauge_2 != null) player2_skillGauge_2.fillAmount = 0f;
+        if (player2_skillGauge_4 != null) player2_skillGauge_4.fillAmount = 0f;
+        if (player2_skillGauge_6 != null) player2_skillGauge_6.fillAmount = 0f;
+    }
+
+    public void ConsumeSkillGauge(int player)
+    {
+        if (player == 1) player1_currentSkillGauge = 0f;
+        else player2_currentSkillGauge = 0f;
+        if (player == 1 && player1_skillGauge_2 != null) player1_skillGauge_2.fillAmount = 0f;
+        if (player == 1 && player1_skillGauge_4 != null) player1_skillGauge_4.fillAmount = 0f;
+        if (player == 1 && player1_skillGauge_6 != null) player1_skillGauge_6.fillAmount = 0f;
+        if (player == 2 && player2_skillGauge_2 != null) player2_skillGauge_2.fillAmount = 0f;
+        if (player == 2 && player2_skillGauge_4 != null) player2_skillGauge_4.fillAmount = 0f;
+        if (player == 2 && player2_skillGauge_6 != null) player2_skillGauge_6.fillAmount = 0f;
+    }
+
+    public void ConfigureSkill(int player, float maxGauge, int gaugeSlot)
+    {
+        if (player == 1)
+        {
+            player1_maxSkillGauge = maxGauge;
+            player1_skill_2 = gaugeSlot == 2;
+            player1_skill_4 = gaugeSlot == 4;
+            player1_skill_6 = gaugeSlot == 6;
+        }
+        else
+        {
+            player2_maxSkillGauge = maxGauge;
+            player2_skill_2 = gaugeSlot == 2;
+            player2_skill_4 = gaugeSlot == 4;
+            player2_skill_6 = gaugeSlot == 6;
+        }
+        ConsumeSkillGauge(player);
     }
 
     #region player 1

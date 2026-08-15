@@ -69,6 +69,9 @@ public class Player1_TetrisBlock : TetrisBlock
     public delegate void SendGarbageLinesToOpponent(int rows, string allBlock);
     public static event SendGarbageLinesToOpponent OnSendGarbageLinesToOpponent;
 
+    public delegate void SpecialColorLineCleared();
+    public static event SpecialColorLineCleared OnSpecialColorLineCleared;
+
     public delegate void P1_GameOver();
     public static event P1_GameOver OnGameOver;
     #endregion
@@ -499,6 +502,7 @@ public class Player1_TetrisBlock : TetrisBlock
     IEnumerator DeleteLine(int i)
     {
         if (!OnlineManager.IsLocalTestMode) OnlineManager.Instance?.Session?.RPC_TetrominoLineDeleted(1, i);
+        if (HasAllTetrominoColors(i)) OnSpecialColorLineCleared?.Invoke();
         OnDeleteLineFunctionCalled?.Invoke();
         for (int j = leftMostXAxis; j <= width; ++j)
         {
@@ -512,6 +516,19 @@ public class Player1_TetrisBlock : TetrisBlock
 
         if (OnlineManager.IsLocalTestMode) ApplyDeleteLine(i);
         else RPC_DeleteLine(i);
+    }
+
+    private bool HasAllTetrominoColors(int row)
+    {
+        HashSet<string> colors = new HashSet<string>();
+        string[] tags = { "L", "J", "Z", "S", "T", "O", "I" };
+        for (int x = leftMostXAxis; x <= width; x++)
+        {
+            Transform block = grid_1[x, row];
+            if (block == null) continue;
+            foreach (string tag in tags) if (block.CompareTag(tag)) { colors.Add(tag); break; }
+        }
+        return colors.Count == tags.Length;
     }
 
     void RPC_DeleteLine(int i)
