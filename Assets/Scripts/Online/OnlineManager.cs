@@ -181,6 +181,11 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
         Debug.Log("[OnlineManager] StartLocalTestSession() 진입");
         IsLocalTestMode = true;
 
+        // 온라인 매치의 캐릭터 선택 캐시가 로컬 게임 시작 흐름에 섞이지 않게 한다.
+        // 이 값이 남아 있으면 로컬 씬에서 온라인/로컬 카운트다운이 각각 예약될 수 있다.
+        reliableStateCache.Clear();
+        reliableMessageSequence = 0;
+
         if (Runner != null)
         {
             if (Runner.IsRunning)

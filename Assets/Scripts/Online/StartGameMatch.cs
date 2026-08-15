@@ -70,6 +70,7 @@ public class StartGameMatch : MonoBehaviour
     private bool hasPlayer1Character = false;
     private bool hasPlayer2Character = false;
     private bool gameCountdownScheduled = false;
+    private bool gridCreationStarted = false;
     private const int GameCharacterMessage = 20;
 
     private void OnEnable()
@@ -99,10 +100,13 @@ public class StartGameMatch : MonoBehaviour
         OnlineManager.Instance.OnConnectedToSession += HandleConnected;
         OnlineManager.Instance.OnCharacterSelectState += HandleGameState;
 
-        if (OnlineManager.Instance.TryGetReliableState(GameCharacterMessage, 1, out int player1State))
-            HandleGameState(GameCharacterMessage, 1, player1State);
-        if (OnlineManager.Instance.TryGetReliableState(GameCharacterMessage, 2, out int player2State))
-            HandleGameState(GameCharacterMessage, 2, player2State);
+        if (!OnlineManager.IsLocalTestMode)
+        {
+            if (OnlineManager.Instance.TryGetReliableState(GameCharacterMessage, 1, out int player1State))
+                HandleGameState(GameCharacterMessage, 1, player1State);
+            if (OnlineManager.Instance.TryGetReliableState(GameCharacterMessage, 2, out int player2State))
+                HandleGameState(GameCharacterMessage, 2, player2State);
+        }
 
         Debug.Log($"[StartGameMatch] SubscribeToOnlineManager: IsConnected={OnlineManager.Instance.IsConnected}");
         // 이전 씬(로비/캐릭터선택)을 거쳐 들어온 경우처럼 이미 연결이 끝나있는 상태라면
@@ -199,6 +203,7 @@ public class StartGameMatch : MonoBehaviour
 
     private void HandleGameState(int messageType, int playerSlot, int value)
     {
+        if (OnlineManager.IsLocalTestMode) return;
         if (messageType != GameCharacterMessage || value < 0 || value >= characterNames.Length) return;
 
         if (playerSlot == 1)
@@ -217,6 +222,7 @@ public class StartGameMatch : MonoBehaviour
 
     private void TryStartOnlineGame()
     {
+        if (OnlineManager.IsLocalTestMode) return;
         if (!hasPlayer1Character || !hasPlayer2Character || gameCountdownScheduled) return;
         gameCountdownScheduled = true;
         VsStart.SetActive(true);
@@ -231,6 +237,8 @@ public class StartGameMatch : MonoBehaviour
     private void StartLocalTest()
     {
         Debug.Log("[StartGameMatch] StartLocalTest() 진입");
+        if (gameCountdownScheduled) return;
+        gameCountdownScheduled = true;
         if (LocalTwoPlayerMode.IsActive)
         {
             FindCharacterIndex_Player1(LocalTwoPlayerMode.Player1Character);
@@ -255,6 +263,13 @@ public class StartGameMatch : MonoBehaviour
 
     void CreateGrid()
     {
+        if (gridCreationStarted)
+        {
+            Debug.LogWarning("[StartGameMatch] 중복 CreateGrid 요청을 무시합니다.");
+            return;
+        }
+
+        gridCreationStarted = true;
         Debug.Log("[StartGameMatch] CreateGrid() 호출됨 -> CountDownToStartGame 코루틴 시작");
         StartCoroutine(CountDownToStartGame());
     }
