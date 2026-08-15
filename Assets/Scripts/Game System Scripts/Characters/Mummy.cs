@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -23,6 +24,7 @@ public class Mummy : MonoBehaviour
     int P2_original_width = 41;
     int P2_original_bottom = 3;
     bool hasInitialized;
+    private readonly List<GameObject> spawnedSkillBlocks = new List<GameObject>();
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
@@ -156,8 +158,8 @@ public class Mummy : MonoBehaviour
             {
                 if (y >= P1_original_bottom + 4)
                 {
-                    Instantiate(unremoveable_Block, new Vector3(P1_original_left, y, 0f), Quaternion.identity);
-                    Instantiate(unremoveable_Block, new Vector3(P1_original_width, y, 0f), Quaternion.identity);
+                    SpawnMummyBlock(new Vector3(P1_original_left, y, 0f));
+                    SpawnMummyBlock(new Vector3(P1_original_width, y, 0f));
                 }
             }
 
@@ -165,7 +167,7 @@ public class Mummy : MonoBehaviour
             {
                 for (int x = P1_original_left; x <= P1_original_width; ++x)
                 {
-                    Instantiate(unremoveable_Block, new Vector3(x, y, 0f), Quaternion.identity);
+                    SpawnMummyBlock(new Vector3(x, y, 0f));
                 }
             }
         }
@@ -175,8 +177,8 @@ public class Mummy : MonoBehaviour
             {
                 if (y >= P2_original_bottom + 4)
                 {
-                    Instantiate(unremoveable_Block, new Vector3(P2_original_left, y, 0f), Quaternion.identity);
-                    Instantiate(unremoveable_Block, new Vector3(P2_original_width, y, 0f), Quaternion.identity);
+                    SpawnMummyBlock(new Vector3(P2_original_left, y, 0f));
+                    SpawnMummyBlock(new Vector3(P2_original_width, y, 0f));
                 }
             }
 
@@ -184,7 +186,7 @@ public class Mummy : MonoBehaviour
             {
                 for (int x = P2_original_left; x <= P2_original_width; ++x)
                 {
-                    Instantiate(unremoveable_Block, new Vector3(x, y, 0f), Quaternion.identity);
+                    SpawnMummyBlock(new Vector3(x, y, 0f));
                 }
             }
         }
@@ -292,8 +294,8 @@ public class Mummy : MonoBehaviour
     void HandleCreateBlocks(int leftMostX, int highestY)
     {
         int targetY = Mathf.Clamp(highestY + 3, 0, Player1_TetrisBlock.height);
-        GameObject block1 = Instantiate(unremoveable_Block, new Vector3(leftMostX + 2, targetY, 0), Quaternion.identity);
-        GameObject block2 = Instantiate(unremoveable_Block, new Vector3(leftMostX + 5, targetY, 0), Quaternion.identity);
+        GameObject block1 = SpawnMummyBlock(new Vector3(leftMostX + 2, targetY, 0));
+        GameObject block2 = SpawnMummyBlock(new Vector3(leftMostX + 5, targetY, 0));
 
         if (leftMostX < Player1_TetrisBlock.width)
         {
@@ -324,5 +326,19 @@ public class Mummy : MonoBehaviour
             Player2_TetrisBlock.grid_2[leftMostX + 2, targetY] = null;
             Player2_TetrisBlock.grid_2[leftMostX + 5, targetY] = null;
         }
+    }
+
+    private GameObject SpawnMummyBlock(Vector3 position)
+    {
+        GameObject block = Instantiate(unremoveable_Block, position, Quaternion.identity);
+        spawnedSkillBlocks.Add(block);
+        return block;
+    }
+
+    public void ClearSkillBlocks()
+    {
+        foreach (GameObject block in spawnedSkillBlocks)
+            if (block != null) Destroy(block);
+        spawnedSkillBlocks.Clear();
     }
 }

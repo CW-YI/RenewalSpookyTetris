@@ -429,6 +429,7 @@ public class PvPLineController : MonoBehaviour
 
     void ClearGameBoardVisuals()
     {
+        FindAnyObjectByType<Mummy>()?.ClearSkillBlocks();
         FindAnyObjectByType<Player1_TetrominoSpawner>()?.ClearAllVisuals();
         FindAnyObjectByType<Player2_TetrominoSpawner>()?.ClearAllVisuals();
         foreach (Player1_TetrisBlock block in FindObjectsByType<Player1_TetrisBlock>(FindObjectsInactive.Include, FindObjectsSortMode.None)) { block.DestroyGhostPiece(); Destroy(block.gameObject); }
