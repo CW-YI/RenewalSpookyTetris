@@ -281,6 +281,7 @@ public class StartGameMatch : MonoBehaviour
         yield return new WaitForSeconds(2f);
         Debug.Log($"[StartGameMatch] GamePlayer1/2 SetActive(true) 호출 직전. GamePlayer1={(GamePlayer1 == null ? "null!!" : "있음")}, GamePlayer2={(GamePlayer2 == null ? "null!!" : "있음")}");
         GamePlayer1.SetActive(true); GamePlayer2.SetActive(true);
+        PreparePassivesForCountdown();
         Debug.Log("[StartGameMatch] GamePlayer1/2 SetActive(true) 완료");
         yield return new WaitForSeconds(1f);
         Vsanimator.SetTrigger("end");
@@ -319,6 +320,18 @@ public class StartGameMatch : MonoBehaviour
             if (!OnlineManager.Instance.IsMasterClient) player2startGame.StartGame();
         }
         Debug.Log("[StartGameMatch] CountDownToStartGame 코루틴 완료");
+    }
+
+    private void PreparePassivesForCountdown()
+    {
+        Player1_TetrisBlock.EnsureGridInitialized();
+        Player2_TetrisBlock.EnsureGridInitialized();
+
+        FindAnyObjectByType<Mummy>()?.PreparePassiveForIntro();
+        FindAnyObjectByType<Witch>()?.PreparePassiveForIntro();
+        FindAnyObjectByType<Puppeteer>()?.PreparePassiveForIntro();
+        FindAnyObjectByType<Ghost>()?.PreparePassiveForIntro();
+        Debug.Log("[StartGameMatch] Passive presentation started before the 3-second countdown.");
     }
 
     private void ResetMatchValues()

@@ -1,4 +1,5 @@
 using Fusion;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -164,12 +165,25 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
         if (cell == 0) { if (remoteTetromino != null) Destroy(remoteTetromino); remoteTetromino = null; remoteLockedCells.Clear(); remoteLockedRoot = Instantiate(Tetrominoes[index], Vector3.zero, Quaternion.identity); remoteLockedRoot.GetComponent<Player1_TetrisBlock>().enabled = false; remoteLockedRoot.transform.localScale = Vector3.one; foreach (Transform child in remoteLockedRoot.transform) remoteLockedCells.Add(child); }
         if (remoteLockedRoot == null || cell >= remoteLockedCells.Count) return;
         Transform lockedCell = remoteLockedCells[cell]; lockedCell.SetParent(null, true); lockedCell.position = new Vector3(x, y, 0f); Player1_TetrisBlock.grid_1[x, y] = lockedCell;
-        if (cell == 3) { Destroy(remoteLockedRoot); remoteLockedRoot = null; remoteLockedCells.Clear(); remoteActiveIndex = -1; remoteAwaitingNextSpawn = true; }
+        if (cell == 3) { TetrisBlock.PlayLandingEffect(remoteLockedCells); Destroy(remoteLockedRoot); remoteLockedRoot = null; remoteLockedCells.Clear(); remoteActiveIndex = -1; remoteAwaitingNextSpawn = true; }
     }
     private void HandleRemoteLineDeleted(int player, int row)
     {
         if (player != 1 || !IsRemotePlayer || Player1_TetrisBlock.grid_1 == null) return;
-        for (int x = Player1_TetrisBlock.leftMostXAxis; x <= Player1_TetrisBlock.width; x++) { if (Player1_TetrisBlock.grid_1[x, row] != null) Destroy(Player1_TetrisBlock.grid_1[x, row].gameObject); Player1_TetrisBlock.grid_1[x, row] = null; }
+        StartCoroutine(PlayRemoteLineClear(row));
+    }
+
+    private IEnumerator PlayRemoteLineClear(int row)
+    {
+        for (int x = Player1_TetrisBlock.leftMostXAxis; x <= Player1_TetrisBlock.width; x++)
+        {
+            Transform block = Player1_TetrisBlock.grid_1[x, row];
+            if (block == null) continue;
+            yield return TetrisBlock.AnimateLineClearCell(block);
+            if (Player1_TetrisBlock.grid_1[x, row] == block) Player1_TetrisBlock.grid_1[x, row] = null;
+            Destroy(block.gameObject);
+        }
+
         for (int y = row + 1; y <= Player1_TetrisBlock.height; y++) for (int x = Player1_TetrisBlock.leftMostXAxis; x <= Player1_TetrisBlock.width; x++) if (Player1_TetrisBlock.grid_1[x, y] != null) { Player1_TetrisBlock.grid_1[x, y - 1] = Player1_TetrisBlock.grid_1[x, y]; Player1_TetrisBlock.grid_1[x, y] = null; Player1_TetrisBlock.grid_1[x, y - 1].position += Vector3.down; }
     }
     private void HandleGarbageRowAdded(int player, int emptyX)

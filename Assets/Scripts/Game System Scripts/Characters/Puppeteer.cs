@@ -62,7 +62,7 @@ public class Puppeteer : MonoBehaviour
     void Update()
     {
         if (subscribedSession == null) SubscribeSession();
-        if (startGameMatch.gameStarted && !initialized) { Initialize(); initialized = true; }
+        if (startGameMatch.gameStarted) PreparePassiveForIntro();
         if (!startGameMatch.gameStarted) return;
         if (LocalTwoPlayerMode.IsActive)
         {
@@ -96,6 +96,13 @@ public class Puppeteer : MonoBehaviour
             gameCharacter.player2_skill_6 = true;
             Session?.RPC_Puppeteer_SetBoolAsTrueP2();
         }
+    }
+
+    public void PreparePassiveForIntro()
+    {
+        if (initialized) return;
+        Initialize();
+        initialized = true;
     }
 
     void HandleSetBoolAsTrueP1()

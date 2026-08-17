@@ -18,9 +18,7 @@ public class SelectCharacter : MonoBehaviour
     private bool player2_ready = false;
     #endregion
 
-    private bool isGameStartReady = false;
     private bool sceneMove = false;
-    private Coroutine startCoroutine;
 
     [SerializeField] private TextMeshProUGUI TimerText;
     private float reaminTime = 60f;
@@ -71,9 +69,7 @@ public class SelectCharacter : MonoBehaviour
 
     [SerializeField] private GameObject LoadingScreen;
     [SerializeField] private GameObject CountDown;
-    [SerializeField] private Image CountDownImage;
     private bool timerOn = false;
-    [SerializeField] private Sprite[] CountDownImages;
     private bool hasSelectedChar = false;
     private bool buttonsInitialized = false;
 
@@ -100,6 +96,7 @@ public class SelectCharacter : MonoBehaviour
 
     void Start()
     {
+        if (CountDown != null) CountDown.SetActive(false);
         Invoke(nameof(StartCharacterSelect), 1f);
     }
 
@@ -280,17 +277,7 @@ public class SelectCharacter : MonoBehaviour
     }
     void Update()
     {
-        if (player1_ready && player2_ready && !isGameStartReady && !hasSelectedChar)
-        {
-            startCoroutine = StartCoroutine(StartGameMatchCountdown());
-        }
-        else if ((!player1_ready || !player2_ready) && isGameStartReady)
-        {
-            Debug.Log("CancelReady");
-            StopCoroutine(startCoroutine);
-            isGameStartReady = false;
-            CountDown.SetActive(false);
-        }
+        TryStartImmediately();
 
         if (timerOn)
         {
@@ -383,6 +370,7 @@ public class SelectCharacter : MonoBehaviour
         player1Ready.SetActive(ready);
         if (OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient)
             readyButtonText.text = ready ? "Unready" : "Ready";
+        TryStartImmediately();
     }
 
     private void SetPlayer2Ready(bool ready)
@@ -391,28 +379,13 @@ public class SelectCharacter : MonoBehaviour
         player2Ready.SetActive(ready);
         if (OnlineManager.Instance != null && !OnlineManager.Instance.IsMasterClient)
             readyButtonText.text = ready ? "Unready" : "Ready";
+        TryStartImmediately();
     }
 
-    private IEnumerator StartGameMatchCountdown()
+    private void TryStartImmediately()
     {
-        isGameStartReady = true;
-        CountDown.SetActive(true);
-        CountDownImage.sprite = CountDownImages[2];
-        Debug.Log("3");
-        yield return new WaitForSeconds(1f);
-        CountDownImage.sprite = CountDownImages[1];
-        Debug.Log("2");
-        yield return new WaitForSeconds(1f);
-        CountDownImage.sprite = CountDownImages[0];
-        Debug.Log("1");
-        yield return new WaitForSeconds(1f);
-        Debug.Log("moveScene");
-        CountDown.SetActive(false);
-        if (player1_ready && player2_ready)
-        {
+        if (player1_ready && player2_ready && !sceneMove && !hasSelectedChar)
             ChoiceRandomCharacter();
-        }
-        isGameStartReady = false;
     }
 
 
@@ -431,19 +404,57 @@ public class SelectCharacter : MonoBehaviour
         if (sceneMove) return;
         timerOn = false;
         sceneMove = true;
-        string[] characters = { "Ghost", "Mummy", "Puppeteer", "Witch" };
+        StartCoroutine(ResolveRandomCharacters());
+    }
 
-        if (Player1Character == "Random" || Player1Character == "Zombie" || Player1Character == "Goblin" || Player1Character == "Dracula")
+    private IEnumerator ResolveRandomCharacters()
+    {
+        string[] characters = { "Ghost", "Mummy", "Puppeteer", "Witch" };
+        bool animatePlayer1 = IsRandomSelection(Player1Character);
+        bool animatePlayer2 = IsRandomSelection(Player2Character);
+        string finalPlayer1 = Player1Character;
+        string finalPlayer2 = Player2Character;
+
+        if (animatePlayer1)
         {
             int index = GetDeterministicRandomIndex(1, characters.Length);
-            Player1Character = characters[index];
-            Debug.Log(Player1Character);
+            finalPlayer1 = characters[index];
         }
-        if (Player2Character == "Random" || Player2Character == "Zombie" || Player2Character == "Goblin" || Player2Character == "Dracula")
+        if (animatePlayer2)
         {
             int index = GetDeterministicRandomIndex(2, characters.Length);
-            Player2Character = characters[index];
-            Debug.Log(Player2Character);
+            finalPlayer2 = characters[index];
+        }
+
+        // Fast swaps ease into slower ones, creating a roulette that resolves in under five seconds.
+        if (animatePlayer1 || animatePlayer2)
+        {
+            const int previewSteps = 13;
+            for (int step = 0; step < previewSteps; step++)
+            {
+                float progress = step / (previewSteps - 1f);
+                if (animatePlayer1) SetCharacterPreview(1, (step + 1) % characters.Length);
+                if (animatePlayer2) SetCharacterPreview(2, (step + 3) % characters.Length);
+
+                float interval = Mathf.Lerp(0.06f, 0.38f, progress * progress);
+                yield return new WaitForSecondsRealtime(interval);
+            }
+        }
+
+        Player1Character = finalPlayer1;
+        Player2Character = finalPlayer2;
+        int finalPlayer1Index = ArrayIndexOfCharacter(finalPlayer1);
+        int finalPlayer2Index = ArrayIndexOfCharacter(finalPlayer2);
+        SetCharacterPreview(1, finalPlayer1Index);
+        SetCharacterPreview(2, finalPlayer2Index);
+        if (animatePlayer1) HandlePlayer1Selected(finalPlayer1Index);
+        if (animatePlayer2) HandlePlayer2Selected(finalPlayer2Index);
+        Debug.Log($"Random selection resolved: P1={Player1Character}, P2={Player2Character}");
+
+        if (animatePlayer1 || animatePlayer2)
+        {
+            yield return StartCoroutine(PlaySelectionConfirmPulse(animatePlayer1, animatePlayer2));
+            yield return new WaitForSecondsRealtime(0.35f);
         }
 
         if (LocalTwoPlayerMode.IsActive)
@@ -462,6 +473,57 @@ public class SelectCharacter : MonoBehaviour
 
         // 두 캐릭터 선택 결과를 모두에게 전파 -> 다음 씬의 StartGameMatch가 이 값을 구독해서 사용함
         MovetoNextScene();
+    }
+
+    private bool IsRandomSelection(string characterName)
+    {
+        return characterName == "Random" || characterName == "Zombie" ||
+               characterName == "Goblin" || characterName == "Dracula";
+    }
+
+    private int ArrayIndexOfCharacter(string characterName)
+    {
+        for (int i = 0; i < characterNames.Length; i++)
+            if (characterNames[i] == characterName) return i;
+        return 7;
+    }
+
+    private void SetCharacterPreview(int player, int characterIndex)
+    {
+        if (characterIndex < 0 || characterIndex >= characterImages.Length ||
+            characterIndex >= characterNameImages.Length) return;
+
+        if (player == 1)
+        {
+            P1Image.sprite = characterImages[characterIndex];
+            P1NameImage.sprite = characterNameImages[characterIndex];
+        }
+        else
+        {
+            P2Image.sprite = characterImages[characterIndex];
+            P2NameImage.sprite = characterNameImages[characterIndex];
+        }
+    }
+
+    private IEnumerator PlaySelectionConfirmPulse(bool pulsePlayer1, bool pulsePlayer2)
+    {
+        Vector3 player1Scale = P1Image.rectTransform.localScale;
+        Vector3 player2Scale = P2Image.rectTransform.localScale;
+        const float duration = 0.35f;
+        float elapsed = 0f;
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float normalized = Mathf.Clamp01(elapsed / duration);
+            float scale = 1f + Mathf.Sin(normalized * Mathf.PI) * 0.12f;
+            if (pulsePlayer1) P1Image.rectTransform.localScale = player1Scale * scale;
+            if (pulsePlayer2) P2Image.rectTransform.localScale = player2Scale * scale;
+            yield return null;
+        }
+
+        if (pulsePlayer1) P1Image.rectTransform.localScale = player1Scale;
+        if (pulsePlayer2) P2Image.rectTransform.localScale = player2Scale;
     }
 
     private int GetDeterministicRandomIndex(int playerSlot, int count)

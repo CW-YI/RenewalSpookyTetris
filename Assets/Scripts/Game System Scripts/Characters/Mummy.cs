@@ -41,8 +41,8 @@ public class Mummy : MonoBehaviour
         // 원본에는 재실행을 막는 가드(hasInit 등)가 없어서, Mummy를 선택한 클라이언트에서는
         // BlockGrid RPC가 매 프레임 다시 브로드캐스트되어 unremoveable_Block이 계속 추가로 생성될 수 있습니다.
         // 이는 원본 PUN2 코드에도 이미 존재하던 동작이라 그대로 유지했습니다 (버그로 보이면 별도로 알려주세요).
-        if (startGameMatch.gameStarted && !hasInitialized) Initialize();
-        Trigger_MummyActive();
+        if (startGameMatch.gameStarted) PreparePassiveForIntro();
+        if (startGameMatch.gameStarted) Trigger_MummyActive();
     }
 
 
@@ -148,6 +148,11 @@ public class Mummy : MonoBehaviour
     }
 
     // 참고: 원본의 Uninit()은 어디서도 호출되지 않는 죽은 코드였기 때문에 이관 과정에서 제외했습니다.
+
+    public void PreparePassiveForIntro()
+    {
+        if (!hasInitialized) Initialize();
+    }
 
     void HandleSetBoolAsTrueP1()
     {
@@ -366,7 +371,26 @@ public class Mummy : MonoBehaviour
     {
         GameObject block = Instantiate(unremoveable_Block, position, Quaternion.identity);
         spawnedSkillBlocks.Add(block);
+        Vector3 targetScale = block.transform.localScale;
+        block.transform.localScale = Vector3.zero;
+        float delay = Mathf.Clamp((position.y - P1_original_bottom) * 0.045f, 0f, 0.9f);
+        StartCoroutine(RevealSpawnedBlock(block.transform, targetScale, delay));
         return block;
+    }
+
+    private IEnumerator RevealSpawnedBlock(Transform block, Vector3 targetScale, float delay)
+    {
+        if (delay > 0f) yield return new WaitForSeconds(delay);
+        const float duration = 0.24f;
+        float elapsed = 0f;
+        while (block != null && elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            block.localScale = targetScale * (1f - Mathf.Pow(1f - t, 3f));
+            yield return null;
+        }
+        if (block != null) block.localScale = targetScale;
     }
 
     public void ClearSkillBlocks()

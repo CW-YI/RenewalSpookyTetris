@@ -2,7 +2,6 @@ using Fusion;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering.PostProcessing;
 using UnityEngine.SceneManagement;
 
 public class Player1_TetrisBlock : TetrisBlock
@@ -257,8 +256,7 @@ public class Player1_TetrisBlock : TetrisBlock
                 transform.position -= new Vector3(0, -1, 0);
 
                 AddToGrid();
-
-                StartCoroutine(AddHighlight(gameObject));
+                PlayLandingEffect(transform);
 
                 if (isLastMoveRotation && TSpinCheck()) Debug.Log("T SPIN!");
                 CheckForLines();
@@ -282,7 +280,7 @@ public class Player1_TetrisBlock : TetrisBlock
                 {
                         transform.position -= new Vector3(0, -1, 0);
                         AddToGrid();
-                        StartCoroutine(AddHighlight(gameObject));
+                        PlayLandingEffect(transform);
                         if (isLastMoveRotation && TSpinCheck()) Debug.Log("T SPIN!");
                         CheckForLines();
                         Destroy(ghostPiece);
@@ -416,25 +414,6 @@ public class Player1_TetrisBlock : TetrisBlock
         return false;
     }
 
-    IEnumerator AddHighlight(GameObject piece)
-    {
-        foreach (Transform child in piece.transform)
-        {
-            child.gameObject.layer = 6;
-            child.gameObject.GetComponent<PostProcessVolume>().profile.TryGetSettings(out Bloom bloom);
-            bloom.intensity.value = 20f;
-        }
-
-        yield return new WaitForSeconds(0.1f);
-
-        foreach (Transform child in piece.transform)
-        {
-            child.gameObject.layer = 7;
-            child.gameObject.GetComponent<PostProcessVolume>().profile.TryGetSettings(out Bloom bloom);
-            bloom.intensity.value = 0f;
-        }
-    }
-
     #region 줄 삭제 관련 함수
     public void CheckForLines()
     {
@@ -480,18 +459,18 @@ public class Player1_TetrisBlock : TetrisBlock
         if (!OnlineManager.IsLocalTestMode) OnlineManager.Instance?.Session?.RPC_TetrominoLineDeleted(1, i);
         if (HasAllTetrominoColors(i)) OnSpecialColorLineCleared?.Invoke();
         OnDeleteLineFunctionCalled?.Invoke();
+        numberOfLinesDeleted += 1;
+
         for (int j = leftMostXAxis; j <= width; ++j)
         {
-            grid_1[j, i].gameObject.layer = 6;
-            grid_1[j, i].gameObject.GetComponent<PostProcessVolume>().profile.TryGetSettings(out Bloom bloom);
-            bloom.intensity.value = 20f;
+            Transform block = grid_1[j, i];
+            if (block == null) continue;
+            yield return AnimateLineClearCell(block);
+            if (grid_1[j, i] == block) grid_1[j, i] = null;
+            Destroy(block.gameObject);
         }
 
-        numberOfLinesDeleted += 1;
-        yield return new WaitForSeconds(0.2f);
-
-        if (OnlineManager.IsLocalTestMode) ApplyDeleteLine(i);
-        else RPC_DeleteLine(i);
+        CollapseRowsAbove(i);
     }
 
     private bool HasAllTetrominoColors(int row)
@@ -507,22 +486,8 @@ public class Player1_TetrisBlock : TetrisBlock
         return colors.Count == tags.Length;
     }
 
-    void RPC_DeleteLine(int i)
+    private void CollapseRowsAbove(int i)
     {
-        ApplyDeleteLine(i);
-    }
-
-    private void ApplyDeleteLine(int i)
-    {
-        for (int j = leftMostXAxis; j <= width; ++j)
-        {
-            if (grid_1[j, i] != null)
-            {
-                Destroy(grid_1[j, i].gameObject);
-                grid_1[j, i] = null;
-            }
-        }
-
         for (int y = i; y < height; ++y)
         {
             for (int j = leftMostXAxis; j <= width; ++j)

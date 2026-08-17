@@ -92,7 +92,8 @@ public class Witch : MonoBehaviour
         if (subscribedSession == null) SubscribeSession();
         if (OnlineManager.Instance == null) return;
 
-        if (startGameMatch.gameStarted == true && Player1_TetrisBlock.grid_1 != null && Player2_TetrisBlock.grid_2 != null && !hasInit) Init();
+        if (startGameMatch.gameStarted == true) PreparePassiveForIntro();
+        if (!startGameMatch.gameStarted) return;
         if (startGameMatch.gameStarted == true && !LocalTwoPlayerMode.IsActive && OnlineManager.LocalSelectedCharacterName == "Witch" && hasInit)
         {
             if (OnlineManager.Instance.IsMasterClient && !passiveWinTriggered && CheckPassiveWin())
@@ -149,7 +150,11 @@ public class Witch : MonoBehaviour
             hasInit = true;
             return;
         }
-        if (OnlineManager.LocalSelectedCharacterName != "Witch") return;
+        if (OnlineManager.LocalSelectedCharacterName != "Witch")
+        {
+            hasInit = true;
+            return;
+        }
         if (OnlineManager.Instance.IsMasterClient)
         {
             player1_defense_gauge = 0;
@@ -171,6 +176,11 @@ public class Witch : MonoBehaviour
 
         hasInit = true;
         Debug.Log(hasInit);
+    }
+
+    public void PreparePassiveForIntro()
+    {
+        if (!hasInit && Player1_TetrisBlock.grid_1 != null && Player2_TetrisBlock.grid_2 != null) Init();
     }
 
     void HandleSetBoolAsTrueP1()
@@ -226,6 +236,7 @@ public class Witch : MonoBehaviour
         GameObject garbageBlock = Instantiate(garbageBlockPrefab, new Vector3(x, y, 0), Quaternion.identity);
         Player1_TetrisBlock.grid_1[x, y] = garbageBlock.transform;
         Player1_TetrisBlock.highestHeight = y;
+        AnimatePassiveBlock(garbageBlock, x, y);
     }
 
     void HandlePlayer2InputOnGrid(int x, int y)
@@ -233,6 +244,30 @@ public class Witch : MonoBehaviour
         GameObject garbageBlock = Instantiate(garbageBlockPrefab, new Vector3(x, y, 0), Quaternion.identity);
         Player2_TetrisBlock.grid_2[x, y] = garbageBlock.transform;
         Player2_TetrisBlock.highestHeight = y;
+        AnimatePassiveBlock(garbageBlock, x, y);
+    }
+
+    private void AnimatePassiveBlock(GameObject block, int x, int y)
+    {
+        Vector3 targetScale = block.transform.localScale;
+        block.transform.localScale = Vector3.zero;
+        float delay = Mathf.Clamp((y - Player1_TetrisBlock.bottomHeight) * 0.07f + (x % 10) * 0.008f, 0f, 1.15f);
+        StartCoroutine(RevealPassiveBlock(block.transform, targetScale, delay));
+    }
+
+    private IEnumerator RevealPassiveBlock(Transform block, Vector3 targetScale, float delay)
+    {
+        if (delay > 0f) yield return new WaitForSeconds(delay);
+        const float duration = 0.2f;
+        float elapsed = 0f;
+        while (block != null && elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            block.localScale = targetScale * (1f - Mathf.Pow(1f - t, 3f));
+            yield return null;
+        }
+        if (block != null) block.localScale = targetScale;
     }
 
     #endregion

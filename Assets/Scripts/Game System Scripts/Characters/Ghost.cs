@@ -141,6 +141,13 @@ public class Ghost : MonoBehaviour
         pvpLineController = FindAnyObjectByType<PvPLineController>();
     }
 
+    public void PreparePassiveForIntro()
+    {
+        if (initialized) return;
+        Initialize();
+        initialized = true;
+    }
+
     void HandleSetBoolAsTrueP1()
     {
         gameCharacter.ConfigureSkill(1, 6f, 6);
@@ -153,7 +160,9 @@ public class Ghost : MonoBehaviour
     void Update()
     {
         if (subscribedSession == null) SubscribeSession();
-        if (!initialized && FindAnyObjectByType<StartGameMatch>()?.gameStarted == true) { Initialize(); initialized = true; }
+        StartGameMatch match = FindAnyObjectByType<StartGameMatch>();
+        if (match?.gameStarted == true) PreparePassiveForIntro();
+        if (match == null || !match.gameStarted) return;
         Ghost_PassiveAbility();
         Ghost_ActiveAbility();
     }
