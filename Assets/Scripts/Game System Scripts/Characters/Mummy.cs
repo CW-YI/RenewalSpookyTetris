@@ -28,6 +28,7 @@ public class Mummy : MonoBehaviour
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
+    private CharacterSkillPresentation Presentation => CharacterSkillPresentation.GetOrCreate(gameCharacter);
 
     private void Start()
     {
@@ -173,6 +174,7 @@ public class Mummy : MonoBehaviour
 
     void HandleBlockGrid(int player)
     {
+        Presentation?.PlayMummyPassive(player, player == 1 ? animator_p1 : animator_p2);
         if (player == 1)
         {
             for (int y = P1_original_bottom; y < Player1_TetrisBlock.height; ++y)
@@ -222,12 +224,10 @@ public class Mummy : MonoBehaviour
             if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(1)) && LocalTwoPlayerMode.IsCharacter(1, "Mummy") && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
             {
                 Session?.RPC_Mummy_ActiveAbilityRequested(1);
-                animator_p1.SetTrigger("Attack");
             }
             if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(2)) && LocalTwoPlayerMode.IsCharacter(2, "Mummy") && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
             {
                 Session?.RPC_Mummy_ActiveAbilityRequested(2);
-                animator_p2.SetTrigger("Attack");
             }
             return;
         }
@@ -239,7 +239,6 @@ public class Mummy : MonoBehaviour
                 if (OnlineManager.LocalSelectedCharacterName == "Mummy")
                 {
                     Session?.RPC_Mummy_ActiveAbilityRequested(1);
-                    animator_p1.SetTrigger("Attack");
                 }
             }
             else if (!OnlineManager.Instance.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
@@ -247,7 +246,6 @@ public class Mummy : MonoBehaviour
                 if (OnlineManager.LocalSelectedCharacterName == "Mummy")
                 {
                     Session?.RPC_Mummy_ActiveAbilityRequested(2);
-                    animator_p2.SetTrigger("Attack");
                 }
             }
         }
@@ -306,6 +304,9 @@ public class Mummy : MonoBehaviour
 
     void HandleShowWarning(int leftMostX, int highestY)
     {
+        int target = leftMostX < 24 ? 1 : 2;
+        int attacker = target == 1 ? 2 : 1;
+        Presentation?.PlayMummyWarning(attacker, target, highestY, attacker == 1 ? animator_p1 : animator_p2);
         StartCoroutine(ShowWarning(leftMostX, highestY));
     }
 
@@ -313,11 +314,13 @@ public class Mummy : MonoBehaviour
     {
         GameObject block1 = Instantiate(warning_Block, new Vector3(leftMostX + 2, highestY + 3, 0), Quaternion.identity);
         GameObject block2 = Instantiate(warning_Block, new Vector3(leftMostX + 5, highestY + 3, 0), Quaternion.identity);
+        Presentation?.DecorateMummyBlock(block1, true);
+        Presentation?.DecorateMummyBlock(block2, true);
         SpriteRenderer r1 = block1.GetComponent<SpriteRenderer>();
         SpriteRenderer r2 = block2.GetComponent<SpriteRenderer>();
 
 
-        for (int i = 0; i < 10; ++i)
+        for (int i = 0; i < 5; ++i)
         {
             r1.color = Color.red; r2.color = Color.red;
             yield return new WaitForSeconds(0.2f);
@@ -335,6 +338,8 @@ public class Mummy : MonoBehaviour
         int targetY = Mathf.Clamp(highestY + 3, 0, Player1_TetrisBlock.height);
         GameObject block1 = SpawnMummyBlock(new Vector3(leftMostX + 2, targetY, 0));
         GameObject block2 = SpawnMummyBlock(new Vector3(leftMostX + 5, targetY, 0));
+        int target = leftMostX < 24 ? 1 : 2;
+        Presentation?.PlayMummyInstalled(target, block1.transform.position, block2.transform.position);
 
         if (leftMostX < Player1_TetrisBlock.width)
         {
@@ -370,6 +375,7 @@ public class Mummy : MonoBehaviour
     private GameObject SpawnMummyBlock(Vector3 position)
     {
         GameObject block = Instantiate(unremoveable_Block, position, Quaternion.identity);
+        Presentation?.DecorateMummyBlock(block, false);
         spawnedSkillBlocks.Add(block);
         Vector3 targetScale = block.transform.localScale;
         block.transform.localScale = Vector3.zero;

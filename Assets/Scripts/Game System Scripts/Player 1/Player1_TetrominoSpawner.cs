@@ -37,6 +37,16 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
     private bool gameEnded;
     private bool remoteAwaitingNextSpawn;
 
+    public Player1_TetrisBlock CurrentActiveBlock
+    {
+        get
+        {
+            if (currentTetromino == null || !currentTetromino.activeInHierarchy) return null;
+            Player1_TetrisBlock block = currentTetromino.GetComponent<Player1_TetrisBlock>();
+            return block != null && block.enabled ? block : null;
+        }
+    }
+
     private void OnEnable()
     {
         Player1_TetrisBlock.EnsureGridInitialized();

@@ -123,6 +123,7 @@ public class SessionSync : NetworkBehaviour
     public event Action<int, int> OnWitchPlayer2InputOnGrid;
     public event Action<int> OnWitchP1CheckGarbageLine;
     public event Action<int> OnWitchP2CheckGarbageLine;
+    public event Action<int, int, int> OnWitchDefenseVisual;
 
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_SetBoolAsTrueP1() => OnWitchSetBoolAsTrueP1?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_SetBoolAsTrueP2() => OnWitchSetBoolAsTrueP2?.Invoke();
@@ -130,6 +131,7 @@ public class SessionSync : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_Player2InputOnGrid(int x, int y) => OnWitchPlayer2InputOnGrid?.Invoke(x, y);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_P1CheckGarbageLine(int rows) => OnWitchP1CheckGarbageLine?.Invoke(rows);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_P2CheckGarbageLine(int rows) => OnWitchP2CheckGarbageLine?.Invoke(rows);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_DefenseVisual(int player, int blockedRows, int defenseBefore) => OnWitchDefenseVisual?.Invoke(player, blockedRows, defenseBefore);
     #endregion
 
     #region 캐릭터 선택 (SelectCharacter)

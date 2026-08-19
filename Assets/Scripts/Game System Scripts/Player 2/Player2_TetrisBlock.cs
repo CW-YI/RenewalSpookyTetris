@@ -65,7 +65,7 @@ public class Player2_TetrisBlock : TetrisBlock
     public delegate void SendGarbageLinesToOpponent(int rows, string player);
     public static event SendGarbageLinesToOpponent OnSendGarbageLinesToOpponent;
 
-    public delegate void SpecialColorLineCleared();
+    public delegate void SpecialColorLineCleared(int row);
     public static event SpecialColorLineCleared OnSpecialColorLineCleared;
 
     public delegate void P2_GameOver();
@@ -443,7 +443,7 @@ public class Player2_TetrisBlock : TetrisBlock
     IEnumerator DeleteLine(int i)
     {
         if (!OnlineManager.IsLocalTestMode) OnlineManager.Instance?.Session?.RPC_TetrominoLineDeleted(2, i);
-        if (HasAllTetrominoColors(i)) OnSpecialColorLineCleared?.Invoke();
+        if (HasAllTetrominoColors(i)) OnSpecialColorLineCleared?.Invoke(i);
         OnDeleteLineFunctionCalled?.Invoke();
         numberOfLinesDeleted += 1;
 

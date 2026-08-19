@@ -31,6 +31,7 @@ public class Witch : MonoBehaviour
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
+    private CharacterSkillPresentation Presentation => CharacterSkillPresentation.GetOrCreate(gameCharacter);
 
     private void Awake()
     {
@@ -66,6 +67,7 @@ public class Witch : MonoBehaviour
         session.OnWitchPlayer2InputOnGrid += HandlePlayer2InputOnGrid;
         session.OnWitchP1CheckGarbageLine += HandleP1CheckGarbageLine;
         session.OnWitchP2CheckGarbageLine += HandleP2CheckGarbageLine;
+        session.OnWitchDefenseVisual += HandleDefenseVisual;
     }
 
     private void UnsubscribeSession()
@@ -77,6 +79,7 @@ public class Witch : MonoBehaviour
         subscribedSession.OnWitchPlayer2InputOnGrid -= HandlePlayer2InputOnGrid;
         subscribedSession.OnWitchP1CheckGarbageLine -= HandleP1CheckGarbageLine;
         subscribedSession.OnWitchP2CheckGarbageLine -= HandleP2CheckGarbageLine;
+        subscribedSession.OnWitchDefenseVisual -= HandleDefenseVisual;
         subscribedSession = null;
     }
 
@@ -301,6 +304,13 @@ public class Witch : MonoBehaviour
         p2_defense_text.text = player2_defense_gauge.ToString();
     }
 
+    private void HandleDefenseVisual(int player, int blockedRows, int defenseBefore)
+    {
+        Animator animator = player == 1 ? animator_p1 : animator_p2;
+        GameObject defenseUi = player == 1 ? p1_defense_UI : p2_defense_UI;
+        Presentation?.PlayWitchDefense(player, blockedRows, defenseBefore, animator, defenseUi);
+    }
+
     void UseActive(int requestedPlayer = 0)
     {
         if (OnlineManager.Instance == null) return;
@@ -312,10 +322,12 @@ public class Witch : MonoBehaviour
 
         if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 1 : OnlineManager.Instance.IsMasterClient) && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
-            animator_p1.SetTrigger("Attack");
-            if (player1_defense_gauge == 0) return;
+            if (player1_defense_gauge == 0 || pvpLineController.rowsToAddPlayer1 <= 0) return;
 
             int blocked = Mathf.Min(pvpLineController.rowsToAddPlayer1, player1_defense_gauge);
+            int defenseBefore = player1_defense_gauge;
+            if (Session != null) Session.RPC_Witch_DefenseVisual(1, blocked, defenseBefore);
+            else HandleDefenseVisual(1, blocked, defenseBefore);
             pvpLineController.rowsToAddPlayer1 -= blocked;
             Session?.RPC_P1UpdateTrashGauge(pvpLineController.rowsToAddPlayer1);
             Session?.RPC_Witch_P1CheckGarbageLine(-blocked);
@@ -324,10 +336,12 @@ public class Witch : MonoBehaviour
         }
         else if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 2 : !OnlineManager.Instance.IsMasterClient) && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
         {
-            animator_p2.SetTrigger("Attack");
-            if (player2_defense_gauge == 0) return;
+            if (player2_defense_gauge == 0 || pvpLineController.rowsToAddPlayer2 <= 0) return;
 
             int blocked = Mathf.Min(pvpLineController.rowsToAddPlayer2, player2_defense_gauge);
+            int defenseBefore = player2_defense_gauge;
+            if (Session != null) Session.RPC_Witch_DefenseVisual(2, blocked, defenseBefore);
+            else HandleDefenseVisual(2, blocked, defenseBefore);
             pvpLineController.rowsToAddPlayer2 -= blocked;
             Session?.RPC_P2UpdateTrashGauge(pvpLineController.rowsToAddPlayer2);
             Session?.RPC_Witch_P2CheckGarbageLine(-blocked);

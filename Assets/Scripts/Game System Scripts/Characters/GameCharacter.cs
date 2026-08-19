@@ -108,6 +108,10 @@ public class GameCharacter : MonoBehaviour
         if (subscribedSession == null) SubscribeSession();
         if (OnlineManager.Instance == null) return;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (Input.GetKeyDown(KeyCode.F2)) FillSkillGaugeForDebug();
+#endif
+
         if ((LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient) && !player1_hasUsedSpecialRecovery && (Player1_TetrisBlock.highestHeight > Player1_TetrisBlock.height * (2f / 3)))
         {
             if (player1_skillGauge_4 == null && player1_skillGauge_6 == null && player1_skillGauge_2 == null) return;
@@ -122,6 +126,41 @@ public class GameCharacter : MonoBehaviour
             Debug.Log("HERE WE GO");
         }
     }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private void FillSkillGaugeForDebug()
+    {
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            FillPlayerSkillGaugeForDebug(1);
+            FillPlayerSkillGaugeForDebug(2);
+        }
+        else
+        {
+            FillPlayerSkillGaugeForDebug(OnlineManager.Instance.IsMasterClient ? 1 : 2);
+        }
+
+        Debug.Log("[Developer] F2: local skill gauge filled.");
+    }
+
+    private void FillPlayerSkillGaugeForDebug(int player)
+    {
+        float current = player == 1 ? player1_currentSkillGauge : player2_currentSkillGauge;
+        float maximum = player == 1 ? player1_maxSkillGauge : player2_maxSkillGauge;
+        float amount = Mathf.Max(0f, maximum - current);
+
+        if (Session != null)
+        {
+            if (player == 1) Session.RPC_UpdateGaugePlayer1(amount);
+            else Session.RPC_UpdateGaugePlayer2(amount);
+        }
+        else
+        {
+            if (player == 1) UpdateGaugePlayer1(amount);
+            else UpdateGaugePlayer2(amount);
+        }
+    }
+#endif
 
     private void OnDestroy()
     {

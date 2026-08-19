@@ -16,6 +16,13 @@ public class Puppeteer : MonoBehaviour
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
     private bool initialized;
+    private PuppeteerSkillVFX skillVfx;
+
+    private void Awake()
+    {
+        skillVfx = GetComponent<PuppeteerSkillVFX>();
+        if (skillVfx == null) skillVfx = gameObject.AddComponent<PuppeteerSkillVFX>();
+    }
 
     void Start()
     {
@@ -129,9 +136,9 @@ public class Puppeteer : MonoBehaviour
         // (상대방 화면에는 반영되지 않는 원본의 동작을 그대로 유지했습니다.)
         if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 1 : OnlineManager.Instance.IsMasterClient) && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
-            animator_p1.SetTrigger("Attack");
             int count = 0;
-            Player1_TetrisBlock tetrisBlock = FindAnyObjectByType<Player1_TetrisBlock>();
+            Player1_TetrominoSpawner spawner = FindAnyObjectByType<Player1_TetrominoSpawner>();
+            Player1_TetrisBlock tetrisBlock = spawner != null ? spawner.CurrentActiveBlock : null;
             if (tetrisBlock == null || tetrisBlock.transform.childCount < 4) return;
             if (!HasFourEmptyCells(Player1_TetrisBlock.grid_1, Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.width, Player1_TetrisBlock.bottomHeight, Player1_TetrisBlock.height)) return;
 
@@ -141,6 +148,10 @@ public class Puppeteer : MonoBehaviour
             block3 = tetrisBlock.gameObject.transform.GetChild(2);
             block4 = tetrisBlock.gameObject.transform.GetChild(3);
 
+            Transform[] blocks = { block1, block2, block3, block4 };
+            Vector3[] sourcePositions = { block1.position, block2.position, block3.position, block4.position };
+            Vector3[] destinationPositions = new Vector3[4];
+
             tetrisBlock.gameObject.transform.DetachChildren();
 
             for (int y = Player1_TetrisBlock.bottomHeight; y < Player1_TetrisBlock.height; ++y)
@@ -148,15 +159,17 @@ public class Puppeteer : MonoBehaviour
                     if (Player1_TetrisBlock.grid_1[x, y] == null)
                         switch (count)
                         {
-                            case 0: block1.transform.position = new Vector3(x, y, 0); Player1_TetrisBlock.grid_1[x, y] = block1; count++; break;
-                            case 1: block2.transform.position = new Vector3(x, y, 0); Player1_TetrisBlock.grid_1[x, y] = block2; count++; break;
-                            case 2: block3.transform.position = new Vector3(x, y, 0); Player1_TetrisBlock.grid_1[x, y] = block3; count++; break;
-                            case 3: block4.transform.position = new Vector3(x, y, 0); Player1_TetrisBlock.grid_1[x, y] = block4; count++; break;
+                            case 0: destinationPositions[0] = new Vector3(x, y, 0); block1.transform.position = destinationPositions[0]; Player1_TetrisBlock.grid_1[x, y] = block1; count++; break;
+                            case 1: destinationPositions[1] = new Vector3(x, y, 0); block2.transform.position = destinationPositions[1]; Player1_TetrisBlock.grid_1[x, y] = block2; count++; break;
+                            case 2: destinationPositions[2] = new Vector3(x, y, 0); block3.transform.position = destinationPositions[2]; Player1_TetrisBlock.grid_1[x, y] = block3; count++; break;
+                            case 3: destinationPositions[3] = new Vector3(x, y, 0); block4.transform.position = destinationPositions[3]; Player1_TetrisBlock.grid_1[x, y] = block4; count++; break;
                         }
 
             if (count == 4)
             {
-                FindAnyObjectByType<Player1_TetrominoSpawner>()?.NotifyLocked(
+                animator_p1.SetTrigger("Attack");
+                skillVfx?.PlayActive(1, animator_p1, blocks, sourcePositions, destinationPositions);
+                spawner.NotifyLocked(
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
                 gameCharacter.ConsumeSkillGauge(1);
@@ -167,9 +180,9 @@ public class Puppeteer : MonoBehaviour
         }
         else if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 2 : !OnlineManager.Instance.IsMasterClient) && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
         {
-            animator_p2.SetTrigger("Attack");
             int count = 0;
-            Player2_TetrisBlock tetrisBlock = FindAnyObjectByType<Player2_TetrisBlock>();
+            Player2_TetrominoSpawner spawner = FindAnyObjectByType<Player2_TetrominoSpawner>();
+            Player2_TetrisBlock tetrisBlock = spawner != null ? spawner.CurrentActiveBlock : null;
             if (tetrisBlock == null || tetrisBlock.transform.childCount < 4) return;
             if (!HasFourEmptyCells(Player2_TetrisBlock.grid_2, Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width, Player2_TetrisBlock.bottomHeight, Player2_TetrisBlock.height)) return;
             Transform block1, block2, block3, block4;
@@ -178,6 +191,10 @@ public class Puppeteer : MonoBehaviour
             block3 = tetrisBlock.gameObject.transform.GetChild(2);
             block4 = tetrisBlock.gameObject.transform.GetChild(3);
 
+            Transform[] blocks = { block1, block2, block3, block4 };
+            Vector3[] sourcePositions = { block1.position, block2.position, block3.position, block4.position };
+            Vector3[] destinationPositions = new Vector3[4];
+
             tetrisBlock.gameObject.transform.DetachChildren();
 
             for (int y = Player2_TetrisBlock.bottomHeight; y < Player2_TetrisBlock.height; ++y)
@@ -185,15 +202,17 @@ public class Puppeteer : MonoBehaviour
                     if (Player2_TetrisBlock.grid_2[x, y] == null)
                         switch (count)
                         {
-                            case 0: block1.transform.position = new Vector3(x, y, 0); Player2_TetrisBlock.grid_2[x, y] = block1; count++; break;
-                            case 1: block2.transform.position = new Vector3(x, y, 0); Player2_TetrisBlock.grid_2[x, y] = block2; count++; break;
-                            case 2: block3.transform.position = new Vector3(x, y, 0); Player2_TetrisBlock.grid_2[x, y] = block3; count++; break;
-                            case 3: block4.transform.position = new Vector3(x, y, 0); Player2_TetrisBlock.grid_2[x, y] = block4; count++; break;
+                            case 0: destinationPositions[0] = new Vector3(x, y, 0); block1.transform.position = destinationPositions[0]; Player2_TetrisBlock.grid_2[x, y] = block1; count++; break;
+                            case 1: destinationPositions[1] = new Vector3(x, y, 0); block2.transform.position = destinationPositions[1]; Player2_TetrisBlock.grid_2[x, y] = block2; count++; break;
+                            case 2: destinationPositions[2] = new Vector3(x, y, 0); block3.transform.position = destinationPositions[2]; Player2_TetrisBlock.grid_2[x, y] = block3; count++; break;
+                            case 3: destinationPositions[3] = new Vector3(x, y, 0); block4.transform.position = destinationPositions[3]; Player2_TetrisBlock.grid_2[x, y] = block4; count++; break;
                         }
 
             if (count == 4)
             {
-                FindAnyObjectByType<Player2_TetrominoSpawner>()?.NotifyLocked(
+                animator_p2.SetTrigger("Attack");
+                skillVfx?.PlayActive(2, animator_p2, blocks, sourcePositions, destinationPositions);
+                spawner.NotifyLocked(
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
                 gameCharacter.ConsumeSkillGauge(2);
@@ -217,16 +236,22 @@ public class Puppeteer : MonoBehaviour
 
     #region passive
 
-    void P1_CheckPassive()
+    void P1_CheckPassive(int row)
     {
         if (OnlineManager.Instance != null && (LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient) && LocalTwoPlayerMode.IsCharacter(1, "Puppeteer"))
+        {
+            skillVfx?.PlayPassive(1, row, animator_p1);
             Session?.RPC_GarbageLinePlusFromPlayer1(1);
+        }
     }
 
-    void P2_CheckPassive()
+    void P2_CheckPassive(int row)
     {
         if (OnlineManager.Instance != null && (LocalTwoPlayerMode.IsActive || !OnlineManager.Instance.IsMasterClient) && LocalTwoPlayerMode.IsCharacter(2, "Puppeteer"))
+        {
+            skillVfx?.PlayPassive(2, row, animator_p2);
             Session?.RPC_GarbageLinePlusFromPlayer2(1);
+        }
     }
     #endregion
 }
