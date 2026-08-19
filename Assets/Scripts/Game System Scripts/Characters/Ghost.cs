@@ -1,14 +1,11 @@
 using System.Collections;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 
 public class Ghost : MonoBehaviour
 {
     private PvPLineController pvpLineController;
-    private TextMeshProUGUI passiveText;
 
     /// <summary>
     /// 플레이어 1이 상대방에게 보낼 예정인 줄 수

@@ -60,6 +60,7 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
         if (session == null) return;
         session.OnTetrominoSpawned -= HandleRemoteSpawn; session.OnTetrominoMoved -= HandleRemoteMove; session.OnTetrominoLockedCell -= HandleRemoteLockCell;
         session.OnTetrominoLineDeleted -= HandleRemoteLineDeleted;
+        session.OnTetrominoLineDeletedImmediate -= HandleRemoteLineDeletedImmediate;
         session.OnGarbageRowAdded -= HandleGarbageRowAdded;
     }
     private void SubscribeSession()
@@ -70,6 +71,7 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
         session.OnTetrominoMoved -= HandleRemoteMove; session.OnTetrominoMoved += HandleRemoteMove;
         session.OnTetrominoLockedCell -= HandleRemoteLockCell; session.OnTetrominoLockedCell += HandleRemoteLockCell;
         session.OnTetrominoLineDeleted -= HandleRemoteLineDeleted; session.OnTetrominoLineDeleted += HandleRemoteLineDeleted;
+        session.OnTetrominoLineDeletedImmediate -= HandleRemoteLineDeletedImmediate; session.OnTetrominoLineDeletedImmediate += HandleRemoteLineDeletedImmediate;
         session.OnGarbageRowAdded -= HandleGarbageRowAdded; session.OnGarbageRowAdded += HandleGarbageRowAdded;
     }
 
@@ -180,6 +182,28 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
     {
         if (player != 2 || !IsRemotePlayer || Player2_TetrisBlock.grid_2 == null) return;
         StartCoroutine(PlayRemoteLineClear(row));
+    }
+
+    private void HandleRemoteLineDeletedImmediate(int player, int row)
+    {
+        if (player != 2 || !IsRemotePlayer || Player2_TetrisBlock.grid_2 == null ||
+            row < Player2_TetrisBlock.bottomHeight || row >= Player2_TetrisBlock.height) return;
+
+        for (int x = Player2_TetrisBlock.leftMostXAxis; x <= Player2_TetrisBlock.width; x++)
+        {
+            Transform block = Player2_TetrisBlock.grid_2[x, row];
+            Player2_TetrisBlock.grid_2[x, row] = null;
+            if (block != null) Destroy(block.gameObject);
+        }
+
+        for (int y = row + 1; y <= Player2_TetrisBlock.height; y++)
+            for (int x = Player2_TetrisBlock.leftMostXAxis; x <= Player2_TetrisBlock.width; x++)
+                if (Player2_TetrisBlock.grid_2[x, y] != null)
+                {
+                    Player2_TetrisBlock.grid_2[x, y - 1] = Player2_TetrisBlock.grid_2[x, y];
+                    Player2_TetrisBlock.grid_2[x, y] = null;
+                    Player2_TetrisBlock.grid_2[x, y - 1].position += Vector3.down;
+                }
     }
 
     private IEnumerator PlayRemoteLineClear(int row)

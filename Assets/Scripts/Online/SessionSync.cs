@@ -40,6 +40,7 @@ public class SessionSync : NetworkBehaviour
     public event Action<int, int, float, float, float> OnTetrominoMoved;
     public event Action<int, int, int, int, int> OnTetrominoLockedCell;
     public event Action<int, int> OnTetrominoLineDeleted;
+    public event Action<int, int> OnTetrominoLineDeletedImmediate;
     public event Action<int, int> OnGarbageRowAdded;
     public event Action<int> OnP1UpdateTrashGauge;
     public event Action<int> OnP2UpdateTrashGauge;
@@ -56,6 +57,7 @@ public class SessionSync : NetworkBehaviour
     public void RPC_TetrominoMoved(int player, int index, float x, float y, float rotation) => OnTetrominoMoved?.Invoke(player, index, x, y, rotation);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_TetrominoLockedCell(int player, int index, int cell, int x, int y) => OnTetrominoLockedCell?.Invoke(player, index, cell, x, y);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_TetrominoLineDeleted(int player, int row) => OnTetrominoLineDeleted?.Invoke(player, row);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_TetrominoLineDeletedImmediate(int player, int row) => OnTetrominoLineDeletedImmediate?.Invoke(player, row);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_GarbageRowAdded(int player, int emptyX) => OnGarbageRowAdded?.Invoke(player, emptyX);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_P1UpdateTrashGauge(int rows) => OnP1UpdateTrashGauge?.Invoke(rows);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_P2UpdateTrashGauge(int rows) => OnP2UpdateTrashGauge?.Invoke(rows);

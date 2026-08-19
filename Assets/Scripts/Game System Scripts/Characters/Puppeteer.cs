@@ -168,13 +168,15 @@ public class Puppeteer : MonoBehaviour
             if (count == 4)
             {
                 animator_p1.SetTrigger("Attack");
-                skillVfx?.PlayActive(1, animator_p1, blocks, sourcePositions, destinationPositions);
+                System.Action clearCompletedLines = Player1_TetrisBlock.ResolvePuppeteerCompletedLinesImmediately;
+                if (skillVfx != null) skillVfx.PlayActive(1, animator_p1, blocks, sourcePositions, destinationPositions, clearCompletedLines);
+                else clearCompletedLines();
                 spawner.NotifyLocked(
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
                 gameCharacter.ConsumeSkillGauge(1);
                 Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
-                tetrisBlock.DeleteBlock();
+                tetrisBlock.DeleteBlock(false);
                 Destroy(tetrisBlock.gameObject);
             }
         }
@@ -211,13 +213,15 @@ public class Puppeteer : MonoBehaviour
             if (count == 4)
             {
                 animator_p2.SetTrigger("Attack");
-                skillVfx?.PlayActive(2, animator_p2, blocks, sourcePositions, destinationPositions);
+                System.Action clearCompletedLines = Player2_TetrisBlock.ResolvePuppeteerCompletedLinesImmediately;
+                if (skillVfx != null) skillVfx.PlayActive(2, animator_p2, blocks, sourcePositions, destinationPositions, clearCompletedLines);
+                else clearCompletedLines();
                 spawner.NotifyLocked(
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
                 gameCharacter.ConsumeSkillGauge(2);
                 Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
-                tetrisBlock.DeleteBlock();
+                tetrisBlock.DeleteBlock(false);
                 Destroy(tetrisBlock.gameObject);
             }
         }

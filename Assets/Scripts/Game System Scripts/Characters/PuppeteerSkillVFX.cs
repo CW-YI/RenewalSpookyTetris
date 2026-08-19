@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 
 /// <summary>
@@ -43,10 +42,20 @@ public class PuppeteerSkillVFX : MonoBehaviour
         if (lineMaterial != null) Destroy(lineMaterial);
     }
 
-    public void PlayActive(int player, Animator character, Transform[] blocks, Vector3[] sources, Vector3[] destinations)
+    public void PlayActive(
+        int player,
+        Animator character,
+        Transform[] blocks,
+        Vector3[] sources,
+        Vector3[] destinations,
+        System.Action onComplete = null)
     {
-        if (blocks == null || sources == null || destinations == null || blocks.Length < 4) return;
-        StartCoroutine(ActiveRoutine(player, character, blocks, sources, destinations));
+        if (blocks == null || sources == null || destinations == null || blocks.Length < 4)
+        {
+            onComplete?.Invoke();
+            return;
+        }
+        StartCoroutine(ActiveRoutine(player, character, blocks, sources, destinations, onComplete));
     }
 
     public void PlayPassive(int player, int row, Animator character)
@@ -54,7 +63,13 @@ public class PuppeteerSkillVFX : MonoBehaviour
         StartCoroutine(PassiveRoutine(player, row, character));
     }
 
-    private IEnumerator ActiveRoutine(int player, Animator character, Transform[] blocks, Vector3[] sources, Vector3[] destinations)
+    private IEnumerator ActiveRoutine(
+        int player,
+        Animator character,
+        Transform[] blocks,
+        Vector3[] sources,
+        Vector3[] destinations,
+        System.Action onComplete)
     {
         StartCoroutine(EmphasizeCharacter(character, 0.72f, true));
 
@@ -157,6 +172,9 @@ public class PuppeteerSkillVFX : MonoBehaviour
             yield return new WaitForSeconds(0.035f);
         }
 
+        // Resolve a completed row the moment the final sewn block becomes visible.
+        onComplete?.Invoke();
+
         // A final knot links all filled cells and tightens once.
         Vector3[] orderedDestinations = (Vector3[])destinations.Clone();
         System.Array.Sort(orderedDestinations, (a, b) => a.x.CompareTo(b.x));
@@ -165,7 +183,6 @@ public class PuppeteerSkillVFX : MonoBehaviour
         for (int i = 0; i < orderedDestinations.Length; i++) knot.SetPosition(i, WithVfxZ(orderedDestinations[i]));
         if (controllerBar != null) StartCoroutine(FadeControllerBar(controllerBar, 0.18f));
         yield return FadeLines(0.18f, captureThreads, targetThreads, knot);
-
         for (int i = 0; i < visuals.Count; i++) RestoreBlock(visuals[i]);
     }
 
@@ -242,8 +259,6 @@ public class PuppeteerSkillVFX : MonoBehaviour
             Player1_TetrisBlock.bottomHeight + 1.1f, -1f);
         LineRenderer attack = CreateThread("Bonus Attack Thread", ThreadRed, 0.19f);
         attack.positionCount = 6;
-        TextMeshPro bonusText = CreateBonusText(center, player);
-
         elapsed = 0f;
         while (elapsed < 0.5f)
         {
@@ -257,17 +272,10 @@ public class PuppeteerSkillVFX : MonoBehaviour
                 point.y += Mathf.Sin(p * Mathf.PI * 2f + elapsed * 22f) * 0.22f * (1f - t * 0.45f);
                 attack.SetPosition(i, point);
             }
-            if (bonusText != null)
-            {
-                bonusText.transform.position = Vector3.Lerp(center + Vector3.up * 0.85f, opponent + Vector3.up * 0.85f, t * 0.62f);
-                float scale = 1f + Mathf.Sin(Mathf.Clamp01(t * 2f) * Mathf.PI) * 0.32f;
-                bonusText.transform.localScale = Vector3.one * scale;
-            }
             yield return null;
         }
 
         yield return new WaitForSeconds(0.18f);
-        if (bonusText != null) DestroyTracked(bonusText.gameObject);
         List<LineRenderer> attackOnly = new List<LineRenderer> { attack };
         yield return FadeLines(0.22f, colorThreads, attackOnly, knot);
     }
@@ -366,23 +374,6 @@ public class PuppeteerSkillVFX : MonoBehaviour
             yield return null;
         }
         if (block != null) block.localScale = original;
-    }
-
-    private TextMeshPro CreateBonusText(Vector3 position, int player)
-    {
-        GameObject go = new GameObject("Puppeteer Bonus +1 Line");
-        Track(go);
-        go.transform.position = position + Vector3.up * 0.85f;
-        TextMeshPro text = go.AddComponent<TextMeshPro>();
-        text.text = "+1 LINE";
-        text.fontSize = 3.2f;
-        text.fontStyle = FontStyles.Bold;
-        text.alignment = TextAlignmentOptions.Center;
-        text.color = ThreadHot;
-        text.outlineColor = new Color(0.22f, 0f, 0.02f, 1f);
-        text.outlineWidth = 0.24f;
-        text.sortingOrder = 300;
-        return text;
     }
 
     private SpriteRenderer CreateControllerBar(Vector3 position)

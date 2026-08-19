@@ -284,9 +284,9 @@ public class Player2_TetrisBlock : TetrisBlock
         if (GroundCheck()) placementDelay_timer += Time.deltaTime;
     }
 
-    public void DeleteBlock()
+    public void DeleteBlock(bool checkForLines = true)
     {
-        CheckForLines();
+        if (checkForLines) CheckForLines();
         Destroy(ghostPiece);
         this.enabled = false;
         FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino();
@@ -420,7 +420,40 @@ public class Player2_TetrisBlock : TetrisBlock
             OnSendGarbageLinesToOpponent?.Invoke(rowsDeleted, "Player2");
         }
     }
-    bool HasLine(int i)
+
+    public static void ResolvePuppeteerCompletedLinesImmediately()
+    {
+        rowsDeleted = 0;
+        for (int row = bottomHeight; row < height;)
+        {
+            if (!HasLine(row))
+            {
+                row++;
+                continue;
+            }
+
+            if (!OnlineManager.IsLocalTestMode)
+                OnlineManager.Instance?.Session?.RPC_TetrominoLineDeletedImmediate(2, row);
+            if (HasAllTetrominoColors(row)) OnSpecialColorLineCleared?.Invoke(row);
+            OnDeleteLineFunctionCalled?.Invoke();
+            numberOfLinesDeleted += 1;
+
+            for (int x = leftMostXAxis; x <= width; x++)
+            {
+                Transform block = grid_2[x, row];
+                grid_2[x, row] = null;
+                if (block != null) Destroy(block.gameObject);
+            }
+
+            CollapseRowsAbove(row);
+            rowsDeleted++;
+        }
+
+        UpdateCombo(rowsDeleted);
+        if (rowsDeleted > 0) OnSendGarbageLinesToOpponent?.Invoke(rowsDeleted, "Player2");
+    }
+
+    static bool HasLine(int i)
     {
         for (int j = leftMostXAxis; j <= width; ++j)
         {
@@ -430,7 +463,7 @@ public class Player2_TetrisBlock : TetrisBlock
         return true;
     }
 
-    bool HasGarbageLine(int i)
+    static bool HasGarbageLine(int i)
     {
         for (int j = leftMostXAxis; j <= width; ++j)
         {
@@ -459,7 +492,7 @@ public class Player2_TetrisBlock : TetrisBlock
         CollapseRowsAbove(i);
     }
 
-    private bool HasAllTetrominoColors(int row)
+    private static bool HasAllTetrominoColors(int row)
     {
         HashSet<string> colors = new HashSet<string>();
         string[] tags = { "L", "J", "Z", "S", "T", "O", "I" };
@@ -472,7 +505,7 @@ public class Player2_TetrisBlock : TetrisBlock
         return colors.Count == tags.Length;
     }
 
-    private void CollapseRowsAbove(int i)
+    private static void CollapseRowsAbove(int i)
     {
         for (int y = i; y < height; ++y)
         {
@@ -488,7 +521,7 @@ public class Player2_TetrisBlock : TetrisBlock
         }
     }
 
-    void UpdateCombo(int rows)
+    static void UpdateCombo(int rows)
     {
         if (rows > 0 && rows < 4)
         {

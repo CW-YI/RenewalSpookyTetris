@@ -304,9 +304,6 @@ public class Mummy : MonoBehaviour
 
     void HandleShowWarning(int leftMostX, int highestY)
     {
-        int target = leftMostX < 24 ? 1 : 2;
-        int attacker = target == 1 ? 2 : 1;
-        Presentation?.PlayMummyWarning(attacker, target, highestY, attacker == 1 ? animator_p1 : animator_p2);
         StartCoroutine(ShowWarning(leftMostX, highestY));
     }
 
@@ -316,18 +313,17 @@ public class Mummy : MonoBehaviour
         GameObject block2 = Instantiate(warning_Block, new Vector3(leftMostX + 5, highestY + 3, 0), Quaternion.identity);
         Presentation?.DecorateMummyBlock(block1, true);
         Presentation?.DecorateMummyBlock(block2, true);
-        SpriteRenderer r1 = block1.GetComponent<SpriteRenderer>();
-        SpriteRenderer r2 = block2.GetComponent<SpriteRenderer>();
+        int target = leftMostX < 24 ? 1 : 2;
+        int attacker = target == 1 ? 2 : 1;
+        Presentation?.PlayMummyWarning(
+            attacker,
+            target,
+            highestY,
+            attacker == 1 ? animator_p1 : animator_p2,
+            block1,
+            block2);
 
-
-        for (int i = 0; i < 5; ++i)
-        {
-            r1.color = Color.red; r2.color = Color.red;
-            yield return new WaitForSeconds(0.2f);
-
-            r1.color = Color.grey; r2.color = Color.grey;
-            yield return new WaitForSeconds(0.2f);
-        }
+        yield return new WaitForSeconds(2f);
 
         Destroy(block1);
         Destroy(block2);
