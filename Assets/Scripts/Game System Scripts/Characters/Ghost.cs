@@ -170,6 +170,7 @@ public class Ghost : MonoBehaviour
     private void Ghost_PassiveAbility()
     {
         if (OnlineManager.Instance == null) return;
+        if (PvEMode.IsActive) return;
 
         if (player1NumberOfRows == player2NumberOfRows && (player1NumberOfRows > 0 && player2NumberOfRows > 0))
         {
@@ -199,6 +200,21 @@ public class Ghost : MonoBehaviour
     private void Ghost_ActiveAbility()
     {
         if (OnlineManager.Instance == null) return;
+
+        if (PvEMode.IsActive)
+        {
+            if (Input.GetKeyDown(KeyCode.A)
+                && OnlineManager.LocalSelectedCharacterName == "Ghost"
+                && gameCharacter.player1_currentSkillGauge >= gameCharacter.player1_maxSkillGauge
+                && PvEPrototypeController.Instance?.TryGhostReflect() == true)
+            {
+                Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
+                gameCharacter.ConsumeSkillGauge(1);
+                PvEPrototypeController.Instance?.NotifySkillGaugeChanged();
+                animator_p1.SetTrigger("Attack");
+            }
+            return;
+        }
 
         if (LocalTwoPlayerMode.IsActive)
         {

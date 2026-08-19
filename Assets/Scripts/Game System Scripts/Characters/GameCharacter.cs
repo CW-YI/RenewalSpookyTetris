@@ -234,6 +234,28 @@ public class GameCharacter : MonoBehaviour
         if (player == 2 && player2_skillGauge_6 != null) player2_skillGauge_6.fillAmount = 0f;
     }
 
+    public void AddSkillGauge(int player, float amount)
+    {
+        if (amount <= 0f) return;
+        if (player == 1) UpdateGaugePlayer1(amount);
+        else UpdateGaugePlayer2(amount);
+    }
+
+    public void DrainSkillGauge(int player, float amount)
+    {
+        if (amount <= 0f) return;
+        if (player == 1)
+        {
+            player1_currentSkillGauge = Mathf.Max(0f, player1_currentSkillGauge - amount);
+            UpdateGaugePlayer1(0f);
+        }
+        else
+        {
+            player2_currentSkillGauge = Mathf.Max(0f, player2_currentSkillGauge - amount);
+            UpdateGaugePlayer2(0f);
+        }
+    }
+
     public void ConfigureSkill(int player, float maxGauge, int gaugeSlot)
     {
         if (player == 1)
@@ -257,6 +279,7 @@ public class GameCharacter : MonoBehaviour
     protected void Player1_BlockPlacement_IncreaseSkillGauge() //블록 1개 배치할 때마다 +0.1
     {
         Session?.RPC_UpdateGaugePlayer1(0.1f);
+        if (PvEMode.IsActive) PvEPrototypeController.Instance?.NotifySkillGaugeChanged();
     }
     protected void Player1_OnSendGarbageLines_IncreaseSkillGauge(int numberOfRows) //쓰레기줄 보낼 때 줄당 +1
     {

@@ -5,9 +5,12 @@ using UnityEngine;
 
 public class Witch : MonoBehaviour
 {
-    private int player1_defense_gauge = 0;
-    private int player2_defense_gauge = 0;
-    private int max_defense_gauge = 5;
+    private const int PvEGrandPurificationRequiredGarbageLines = 10;
+
+    private float player1_defense_gauge = 0;
+    private float player2_defense_gauge = 0;
+    private float max_defense_gauge = 5f;
+    private int pveGarbageLinesCleared;
 
     public PvPLineController pvpLineController;
     public StartGameMatch startGameMatch;
@@ -36,6 +39,7 @@ public class Witch : MonoBehaviour
     {
         Player1_TetrisBlock.OnSendGarbageLinesToOpponent += P1_CheckGarbageLine;
         Player2_TetrisBlock.OnSendGarbageLinesToOpponent += P2_CheckGarbageLine;
+        Player1_TetrisBlock.OnGarbageLinesCleared += HandlePvEGarbageLinesCleared;
     }
     void Start()
     {
@@ -84,6 +88,7 @@ public class Witch : MonoBehaviour
     {
         Player1_TetrisBlock.OnSendGarbageLinesToOpponent -= P1_CheckGarbageLine;
         Player2_TetrisBlock.OnSendGarbageLinesToOpponent -= P2_CheckGarbageLine;
+        Player1_TetrisBlock.OnGarbageLinesCleared -= HandlePvEGarbageLinesCleared;
     }
 
     // Update is called once per frame
@@ -96,6 +101,12 @@ public class Witch : MonoBehaviour
         if (!startGameMatch.gameStarted) return;
         if (startGameMatch.gameStarted == true && !LocalTwoPlayerMode.IsActive && OnlineManager.LocalSelectedCharacterName == "Witch" && hasInit)
         {
+            if (PvEMode.IsActive && !passiveWinTriggered && CheckPvEGrandPurificationReady())
+            {
+                passiveWinTriggered = PvEPrototypeController.Instance?.TriggerWitchGrandPurification() == true;
+                return;
+            }
+
             if (OnlineManager.Instance.IsMasterClient && !passiveWinTriggered && CheckPassiveWin())
             {
                 passiveWinTriggered = true;
@@ -158,6 +169,7 @@ public class Witch : MonoBehaviour
         if (OnlineManager.Instance.IsMasterClient)
         {
             player1_defense_gauge = 0;
+            pveGarbageLinesCleared = 0;
             Player1_BlockGrid();
             gameCharacter.player1_maxSkillGauge = 2.0f;
 
@@ -180,7 +192,10 @@ public class Witch : MonoBehaviour
 
     public void PreparePassiveForIntro()
     {
-        if (!hasInit && Player1_TetrisBlock.grid_1 != null && Player2_TetrisBlock.grid_2 != null) Init();
+        bool gridsReady = PvEMode.IsActive
+            ? Player1_TetrisBlock.grid_1 != null
+            : Player1_TetrisBlock.grid_1 != null && Player2_TetrisBlock.grid_2 != null;
+        if (!hasInit && gridsReady) Init();
     }
 
     void HandleSetBoolAsTrueP1()
@@ -276,6 +291,7 @@ public class Witch : MonoBehaviour
 
     void P1_CheckGarbageLine(int rows, string player)
     {
+        if (PvEMode.IsActive) return;
         if (OnlineManager.Instance == null || (!LocalTwoPlayerMode.IsActive && !OnlineManager.Instance.IsMasterClient) || !LocalTwoPlayerMode.IsCharacter(1, "Witch")) return;
         Session?.RPC_Witch_P1CheckGarbageLine(rows);
     }
@@ -285,7 +301,7 @@ public class Witch : MonoBehaviour
         if (player1_defense_gauge + rows < max_defense_gauge) player1_defense_gauge += rows;
         else player1_defense_gauge = max_defense_gauge;
 
-        p1_defense_text.text = player1_defense_gauge.ToString();
+        p1_defense_text.text = player1_defense_gauge.ToString("0.#");
     }
     void P2_CheckGarbageLine(int rows, string player)
     {
@@ -298,7 +314,23 @@ public class Witch : MonoBehaviour
         if (player2_defense_gauge + rows < max_defense_gauge) player2_defense_gauge += rows;
         else player2_defense_gauge = max_defense_gauge;
 
-        p2_defense_text.text = player2_defense_gauge.ToString();
+        p2_defense_text.text = player2_defense_gauge.ToString("0.#");
+    }
+
+    private void HandlePvEGarbageLinesCleared(int rows)
+    {
+        if (!PvEMode.IsActive || OnlineManager.LocalSelectedCharacterName != "Witch" || rows <= 0) return;
+        pveGarbageLinesCleared = Mathf.Min(
+            PvEGrandPurificationRequiredGarbageLines,
+            pveGarbageLinesCleared + rows);
+        player1_defense_gauge = Mathf.Min(max_defense_gauge, player1_defense_gauge + rows * 0.5f);
+        if (p1_defense_text != null) p1_defense_text.text = player1_defense_gauge.ToString("0.#");
+
+        // 10번째 쓰레기 줄을 지운 순간에 바로 발동해야 한다.
+        // Update까지 미루면 같은 프레임의 일반 공격이 먼저 라운드를 넘기고,
+        // 대정화가 다음 몬스터에게 잘못 적용될 수 있다.
+        if (!passiveWinTriggered && CheckPvEGrandPurificationReady())
+            passiveWinTriggered = PvEPrototypeController.Instance?.TriggerWitchGrandPurification() == true;
     }
 
     void UseActive(int requestedPlayer = 0)
@@ -310,12 +342,28 @@ public class Witch : MonoBehaviour
         }
         else if (OnlineManager.LocalSelectedCharacterName != "Witch") return;
 
+        if (PvEMode.IsActive)
+        {
+            if (gameCharacter.player1_currentSkillGauge < gameCharacter.player1_maxSkillGauge) return;
+            int cancellable = Mathf.FloorToInt(player1_defense_gauge);
+            int blocked = PvEPrototypeController.Instance?.CancelPendingGarbageRows(cancellable) ?? 0;
+            if (blocked <= 0) return;
+
+            animator_p1.SetTrigger("Attack");
+            player1_defense_gauge -= blocked;
+            if (p1_defense_text != null) p1_defense_text.text = player1_defense_gauge.ToString("0.#");
+            gameCharacter.ConsumeSkillGauge(1);
+            PvEPrototypeController.Instance?.NotifySkillGaugeChanged();
+            Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
+            return;
+        }
+
         if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 1 : OnlineManager.Instance.IsMasterClient) && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
             animator_p1.SetTrigger("Attack");
             if (player1_defense_gauge == 0) return;
 
-            int blocked = Mathf.Min(pvpLineController.rowsToAddPlayer1, player1_defense_gauge);
+            int blocked = Mathf.Min(pvpLineController.rowsToAddPlayer1, Mathf.FloorToInt(player1_defense_gauge));
             pvpLineController.rowsToAddPlayer1 -= blocked;
             Session?.RPC_P1UpdateTrashGauge(pvpLineController.rowsToAddPlayer1);
             Session?.RPC_Witch_P1CheckGarbageLine(-blocked);
@@ -327,7 +375,7 @@ public class Witch : MonoBehaviour
             animator_p2.SetTrigger("Attack");
             if (player2_defense_gauge == 0) return;
 
-            int blocked = Mathf.Min(pvpLineController.rowsToAddPlayer2, player2_defense_gauge);
+            int blocked = Mathf.Min(pvpLineController.rowsToAddPlayer2, Mathf.FloorToInt(player2_defense_gauge));
             pvpLineController.rowsToAddPlayer2 -= blocked;
             Session?.RPC_P2UpdateTrashGauge(pvpLineController.rowsToAddPlayer2);
             Session?.RPC_Witch_P2CheckGarbageLine(-blocked);
@@ -341,6 +389,12 @@ public class Witch : MonoBehaviour
     #endregion
 
     #region passive
+    private bool CheckPvEGrandPurificationReady()
+    {
+        return player1PassiveArmed
+            && pveGarbageLinesCleared >= PvEGrandPurificationRequiredGarbageLines;
+    }
+
     bool CheckPassiveWin()
     {
         if (OnlineManager.Instance == null) return false;

@@ -160,6 +160,7 @@ public class Puppeteer : MonoBehaviour
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
                 gameCharacter.ConsumeSkillGauge(1);
+                PvEPrototypeController.Instance?.NotifySkillGaugeChanged();
                 Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
                 tetrisBlock.DeleteBlock();
                 Destroy(tetrisBlock.gameObject);
@@ -219,6 +220,13 @@ public class Puppeteer : MonoBehaviour
 
     void P1_CheckPassive()
     {
+        if (PvEMode.IsActive)
+        {
+            if (OnlineManager.LocalSelectedCharacterName == "Puppeteer")
+                PvEPrototypeController.Instance?.QueueCharacterBonusDamage(20, 1);
+            return;
+        }
+
         if (OnlineManager.Instance != null && (LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient) && LocalTwoPlayerMode.IsCharacter(1, "Puppeteer"))
             Session?.RPC_GarbageLinePlusFromPlayer1(1);
     }

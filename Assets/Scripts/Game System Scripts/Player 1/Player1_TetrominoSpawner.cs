@@ -91,11 +91,23 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
     {
         if (nextTetrominoes.Count > 0)
         {
-            currentTetromino = nextTetrominoes[0];
+            bool randomizeSpawn = PvEPrototypeController.Instance?.ConsumeRandomizedSpawn() == true;
+            int activeIndex;
+            if (randomizeSpawn)
+            {
+                Destroy(nextTetrominoes[0]);
+                activeIndex = Random.Range(0, Tetrominoes.Length);
+                currentTetromino = Instantiate(Tetrominoes[activeIndex], transform.position, Quaternion.identity);
+            }
+            else
+            {
+                currentTetromino = nextTetrominoes[0];
+                activeIndex = nextTetrominoIndices[0];
+            }
+
             currentTetromino.transform.position = transform.position;
             currentTetromino.transform.localScale = new Vector3(1f, 1f, 1f);
             currentTetromino.GetComponent<Player1_TetrisBlock>().enabled = true;
-            int activeIndex = nextTetrominoIndices[0];
             currentActiveIndex = activeIndex;
             nextTetrominoes.RemoveAt(0);
             nextTetrominoIndices.RemoveAt(0);
@@ -222,6 +234,53 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
         nextTetrominoes.Clear(); nextTetrominoIndices.Clear(); remoteLockedCells.Clear();
     }
 
+    /// <summary>
+    /// PvE에서 다음 몬스터로 넘어갈 때 홀드와 NEXT를 포함한 조각 상태를 새 라운드로 초기화합니다.
+    /// 보드에 고정된 블록은 PvE 컨트롤러가 먼저 정리합니다.
+    /// </summary>
+    public void ResetForPvERound()
+    {
+        if (currentTetromino != null) currentTetromino.GetComponent<Player1_TetrisBlock>()?.DestroyGhostPiece();
+        if (currentTetromino != null) Destroy(currentTetromino);
+        if (holdTetromino != null && holdTetromino != currentTetromino) Destroy(holdTetromino);
+        if (remoteTetromino != null) Destroy(remoteTetromino);
+        if (remoteLockedRoot != null) Destroy(remoteLockedRoot);
+        foreach (GameObject queued in nextTetrominoes)
+            if (queued != null) Destroy(queued);
+
+        currentTetromino = null;
+        holdTetromino = null;
+        tempTetromino = null;
+        remoteTetromino = null;
+        remoteLockedRoot = null;
+        nextTetrominoes.Clear();
+        nextTetrominoIndices.Clear();
+        remoteLockedCells.Clear();
+
+        for (int i = 0; i < tetrominoesArray.Length; i++) tetrominoesArray[i] = i;
+        currentIndex = 0;
+        spawnCount = 0;
+        currentActiveIndex = -1;
+        remoteActiveIndex = -1;
+        usedHold = false;
+        gameEnded = false;
+        remoteAwaitingNextSpawn = false;
+        startGame = true;
+
+        for (int i = 0; i < 4; i++) InstantiateNextTetromino();
+        NewTetromino();
+        SetPvERoundPaused(true);
+    }
+
+    public void SetPvERoundPaused(bool paused)
+    {
+        enabled = !paused;
+        if (currentTetromino == null) return;
+
+        Player1_TetrisBlock block = currentTetromino.GetComponent<Player1_TetrisBlock>();
+        if (block != null) block.enabled = !paused;
+    }
+
     private bool CheckIfBlockHasAlreadySpawned(int index)
     {
         if (spawnCount == 7)
@@ -245,7 +304,15 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
 
     private void HoldTetromino_Player1()
     {
-        KeyCode holdKey = LocalTwoPlayerMode.IsActive ? KeyCode.Q : KeyCode.C;
+        KeyCode holdKey = LocalTwoPlayerMode.IsActive
+            ? KeyCode.Q
+            : PvEPrototypeController.IsHoldHardDropSwapped ? KeyCode.Space : KeyCode.C;
+        if (PvEPrototypeController.IsHoldLocked)
+        {
+            if (Input.GetKeyDown(holdKey)) PvEPrototypeController.Instance?.NotifyHoldBlocked();
+            return;
+        }
+
         if (Input.GetKeyDown(holdKey) && usedHold == false)
         {
             if (holdTetromino == null)
