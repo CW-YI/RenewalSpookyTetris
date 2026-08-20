@@ -81,7 +81,85 @@ public sealed class MainLobbyMenu : MonoBehaviour
     private void Awake()
     {
         Instance = this;
-        if (lobby == null) lobby = FindAnyObjectByType<LobbyGameMatch>();
+        ResolveSceneReferences();
+    }
+
+    private void ResolveSceneReferences()
+    {
+        if (lobby == null)
+        {
+            LobbyGameMatch[] lobbyControllers = Resources.FindObjectsOfTypeAll<LobbyGameMatch>();
+            foreach (LobbyGameMatch controller in lobbyControllers)
+            {
+                if (controller == null || controller.gameObject.scene != gameObject.scene) continue;
+                lobby = controller;
+                break;
+            }
+        }
+
+        if (mainPanel == null)
+            mainPanel = FindDescendant("MainModePanel", "MainMenuPanel");
+        if (onlinePanel == null)
+            onlinePanel = FindDescendant("OnlineModePanel", "OnlineModeBlocker");
+        if (statusText == null)
+        {
+            GameObject statusObject = FindDescendant("Status");
+            if (statusObject != null) statusText = statusObject.GetComponent<TextMeshProUGUI>();
+        }
+
+        if (mainButtons == null || mainButtons.Length != 5 || HasMissingButton(mainButtons))
+        {
+            string[] sceneButtonNames =
+            {
+                "Online2PButton", "Offline2PButton", "BossModeButton", "OptionButton", "ExitButton"
+            };
+            Button[] recoveredButtons = new Button[sceneButtonNames.Length];
+            for (int i = 0; i < sceneButtonNames.Length; i++)
+            {
+                GameObject buttonObject = FindDescendant(sceneButtonNames[i], "MenuButton_" + i);
+                if (buttonObject != null) recoveredButtons[i] = buttonObject.GetComponent<Button>();
+            }
+            if (!HasMissingButton(recoveredButtons)) mainButtons = recoveredButtons;
+        }
+    }
+
+    private GameObject FindDescendant(params string[] objectNames)
+    {
+        Transform[] descendants = GetComponentsInChildren<Transform>(true);
+        foreach (Transform descendant in descendants)
+        {
+            foreach (string objectName in objectNames)
+                if (descendant.name == objectName) return descendant.gameObject;
+        }
+        return null;
+    }
+
+    private static bool HasMissingButton(Button[] buttons)
+    {
+        if (buttons == null) return true;
+        foreach (Button button in buttons)
+            if (button == null) return true;
+        return false;
+    }
+
+    private bool EnsureMenuUi()
+    {
+        ResolveSceneReferences();
+        if (mainPanel != null && onlinePanel != null && statusText != null) return true;
+
+        Debug.LogError(
+            $"[MainLobbyMenu] Menu references are missing. mainPanel={mainPanel != null}, " +
+            $"onlinePanel={onlinePanel != null}, statusText={statusText != null}", this);
+        return false;
+    }
+
+    private bool EnsureLobby()
+    {
+        ResolveSceneReferences();
+        if (lobby != null) return true;
+
+        Debug.LogError("[MainLobbyMenu] LobbyGameMatch was not found in the OnlineLobby scene.", this);
+        return false;
     }
 
     private void OnDestroy()
@@ -156,14 +234,15 @@ public sealed class MainLobbyMenu : MonoBehaviour
         SetRect(quick.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0f, -348f), new Vector2(450f, 72f));
         SetRect(cancel.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0f, -446f), new Vector2(230f, 58f));
 
-        create.onClick.AddListener(delegate { OpenLegacyFlow(lobby.CreateRoomButton); });
-        enter.onClick.AddListener(delegate { OpenLegacyFlow(lobby.EnterRoomButton); });
-        quick.onClick.AddListener(delegate { OpenLegacyFlow(lobby.RandomMatchButton); });
+        create.onClick.AddListener(CreateOnlineRoom);
+        enter.onClick.AddListener(EnterOnlineRoom);
+        quick.onClick.AddListener(StartQuickMatch);
         cancel.onClick.AddListener(CloseOnlinePanel);
     }
 
     public void OpenOnlinePanel()
     {
+        if (!EnsureMenuUi()) return;
         statusText.text = string.Empty;
         mainPanel.SetActive(false);
         onlinePanel.SetActive(true);
@@ -172,22 +251,26 @@ public sealed class MainLobbyMenu : MonoBehaviour
 
     public void CloseOnlinePanel()
     {
+        if (!EnsureMenuUi()) return;
         onlinePanel.SetActive(false);
         mainPanel.SetActive(true);
     }
 
     public void CreateOnlineRoom()
     {
+        if (!EnsureMenuUi() || !EnsureLobby()) return;
         OpenLegacyFlow(lobby.CreateRoomButton);
     }
 
     public void EnterOnlineRoom()
     {
+        if (!EnsureMenuUi() || !EnsureLobby()) return;
         OpenLegacyFlow(lobby.EnterRoomButton);
     }
 
     public void StartQuickMatch()
     {
+        if (!EnsureMenuUi() || !EnsureLobby()) return;
         OpenLegacyFlow(lobby.RandomMatchButton);
     }
 
@@ -200,24 +283,30 @@ public sealed class MainLobbyMenu : MonoBehaviour
 
     public void OpenOptions()
     {
+        if (!EnsureMenuUi() || !EnsureLobby()) return;
         mainPanel.SetActive(false);
         lobby.OptionButton();
     }
 
     public void ShowBossComingSoon()
     {
+        if (!EnsureMenuUi()) return;
         statusText.text = "BOSS MODE  •  COMING SOON";
     }
 
     public void QuitGame()
     {
-        if (OnlineManager.Instance != null) lobby.QuitButton();
+        if (OnlineManager.Instance != null)
+        {
+            if (!EnsureLobby()) return;
+            lobby.QuitButton();
+        }
         else Application.Quit();
     }
 
     public void ReturnToMainMenu()
     {
-        if (mainPanel == null) return;
+        if (!EnsureMenuUi()) return;
         onlinePanel.SetActive(false);
         mainPanel.SetActive(true);
         statusText.text = string.Empty;
@@ -227,6 +316,7 @@ public sealed class MainLobbyMenu : MonoBehaviour
 
     public void StartLocalMode()
     {
+        if (!EnsureMenuUi()) return;
         if (isStartingLocal) return;
         if (OnlineManager.Instance == null)
         {
