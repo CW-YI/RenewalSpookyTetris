@@ -1,0 +1,624 @@
+fileFormatVersion: 2
+guid: 23b7cfd2f3804458284aed20b9a07aec
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -3028750869727887764
+    second: ChangguiHoldSeal_0
+  - first:
+      213: 5351208103468120022
+    second: ChangguiHoldSeal_1
+  - first:
+      213: -5533447335229527826
+    second: ChangguiHoldSeal_2
+  - first:
+      213: 7237934171528519186
+    second: ChangguiHoldSeal_3
+  - first:
+      213: -3729866545278962035
+    second: ChangguiHoldSeal_4
+  - first:
+      213: 8878512588069846654
+    second: ChangguiHoldSeal_5
+  - first:
+      213: 4822702059277167613
+    second: ChangguiHoldSeal_6
+  - first:
+      213: -4208781400844344836
+    second: ChangguiHoldSeal_7
+  - first:
+      213: 5356430252828181458
+    second: ChangguiHoldSeal_8
+  - first:
+      213: -4130611415335419525
+    second: ChangguiHoldSeal_9
+  - first:
+      213: 7595475204119843858
+    second: ChangguiHoldSeal_10
+  - first:
+      213: -4512677292019845703
+    second: ChangguiHoldSeal_11
+  - first:
+      213: -3650940656149336669
+    second: ChangguiHoldSeal_12
+  - first:
+      213: 7516361518572547179
+    second: ChangguiHoldSeal_13
+  - first:
+      213: -2573626990295733592
+    second: ChangguiHoldSeal_14
+  - first:
+      213: -851685185159070060
+    second: ChangguiHoldSeal_15
+  - first:
+      213: 8799938014884603062
+    second: ChangguiHoldSeal_16
+  - first:
+      213: -4937947622631995069
+    second: ChangguiHoldSeal_17
+  - first:
+      213: 4457295636096901291
+    second: ChangguiHoldSeal_18
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_0
+      rect:
+        serializedVersion: 2
+        x: 80
+        y: 237
+        width: 351
+        height: 624
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c6eb6b88127b7f5d0800000000000000
+      internalID: -3028750869727887764
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_1
+      rect:
+        serializedVersion: 2
+        x: 416
+        y: 165
+        width: 695
+        height: 729
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6d7b86e0b6f434a40800000000000000
+      internalID: 5351208103468120022
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_2
+      rect:
+        serializedVersion: 2
+        x: 454
+        y: 763
+        width: 183
+        height: 202
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ee8ef4057fe3533b0800000000000000
+      internalID: -5533447335229527826
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_3
+      rect:
+        serializedVersion: 2
+        x: 599
+        y: 768
+        width: 283
+        height: 219
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 21e5e91e7ce427460800000000000000
+      internalID: 7237934171528519186
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_4
+      rect:
+        serializedVersion: 2
+        x: 850
+        y: 779
+        width: 219
+        height: 180
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d86b805832adc3cc0800000000000000
+      internalID: -3729866545278962035
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_5
+      rect:
+        serializedVersion: 2
+        x: 1078
+        y: 838
+        width: 63
+        height: 53
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e7ebcb19820d63b70800000000000000
+      internalID: 8878512588069846654
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_6
+      rect:
+        serializedVersion: 2
+        x: 1084
+        y: 247
+        width: 365
+        height: 643
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dfba2cc98fdade240800000000000000
+      internalID: 4822702059277167613
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_7
+      rect:
+        serializedVersion: 2
+        x: 1102
+        y: 839
+        width: 99
+        height: 100
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cf1e6617d976795c0800000000000000
+      internalID: -4208781400844344836
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_8
+      rect:
+        serializedVersion: 2
+        x: 63
+        y: 484
+        width: 105
+        height: 166
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2d3caf37fecd55a40800000000000000
+      internalID: 5356430252828181458
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_9
+      rect:
+        serializedVersion: 2
+        x: 409
+        y: 609
+        width: 96
+        height: 99
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b7142cb7dce1da6c0800000000000000
+      internalID: -4130611415335419525
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_10
+      rect:
+        serializedVersion: 2
+        x: 963
+        y: 403
+        width: 304
+        height: 235
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 214d9d1a47c886960800000000000000
+      internalID: 7595475204119843858
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_11
+      rect:
+        serializedVersion: 2
+        x: 1455
+        y: 610
+        width: 28
+        height: 35
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9b57f2f79efbf51c0800000000000000
+      internalID: -4512677292019845703
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_12
+      rect:
+        serializedVersion: 2
+        x: 28
+        y: 511
+        width: 32
+        height: 77
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3adef2611d0455dc0800000000000000
+      internalID: -3650940656149336669
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_13
+      rect:
+        serializedVersion: 2
+        x: 393
+        y: 412
+        width: 208
+        height: 178
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b6caeed4afa7f4860800000000000000
+      internalID: 7516361518572547179
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_14
+      rect:
+        serializedVersion: 2
+        x: 1444
+        y: 469
+        width: 58
+        height: 92
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8aaa01353e3a84cd0800000000000000
+      internalID: -2573626990295733592
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_15
+      rect:
+        serializedVersion: 2
+        x: 370
+        y: 394
+        width: 62
+        height: 75
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 49e712626d43e24f0800000000000000
+      internalID: -851685185159070060
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_16
+      rect:
+        serializedVersion: 2
+        x: 605
+        y: 56
+        width: 571
+        height: 400
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6b427ae1009af1a70800000000000000
+      internalID: 8799938014884603062
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_17
+      rect:
+        serializedVersion: 2
+        x: 306
+        y: 124
+        width: 420
+        height: 240
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3490981bcc2e87bb0800000000000000
+      internalID: -4937947622631995069
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiHoldSeal_18
+      rect:
+        serializedVersion: 2
+        x: 555
+        y: 100
+        width: 23
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ba06478e3ce7bdd30800000000000000
+      internalID: 4457295636096901291
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      ChangguiHoldSeal_0: -3028750869727887764
+      ChangguiHoldSeal_1: 5351208103468120022
+      ChangguiHoldSeal_10: 7595475204119843858
+      ChangguiHoldSeal_11: -4512677292019845703
+      ChangguiHoldSeal_12: -3650940656149336669
+      ChangguiHoldSeal_13: 7516361518572547179
+      ChangguiHoldSeal_14: -2573626990295733592
+      ChangguiHoldSeal_15: -851685185159070060
+      ChangguiHoldSeal_16: 8799938014884603062
+      ChangguiHoldSeal_17: -4937947622631995069
+      ChangguiHoldSeal_18: 4457295636096901291
+      ChangguiHoldSeal_2: -5533447335229527826
+      ChangguiHoldSeal_3: 7237934171528519186
+      ChangguiHoldSeal_4: -3729866545278962035
+      ChangguiHoldSeal_5: 8878512588069846654
+      ChangguiHoldSeal_6: 4822702059277167613
+      ChangguiHoldSeal_7: -4208781400844344836
+      ChangguiHoldSeal_8: 5356430252828181458
+      ChangguiHoldSeal_9: -4130611415335419525
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

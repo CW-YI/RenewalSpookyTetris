@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -101,7 +102,36 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private float combatUnlockTime;
     private GameObject unremoveableGarbagePrefab;
     private Image holdUiImage;
+    private Image nextUiImage;
     private Color holdUiDefaultColor = Color.white;
+    private Color nextUiDefaultColor = Color.white;
+    private readonly Dictionary<SpriteRenderer, Color> effectRendererColors = new Dictionary<SpriteRenderer, Color>();
+    private Sprite dokkaebiPadlockSprite;
+    private Sprite changguiHoldSealSprite;
+    private Sprite changguiNextFogSprite;
+    private GameObject rotationLockWorldVisual;
+    private GameObject rotationLockVisualPiece;
+    private SpriteRenderer rotationLockPadlockRenderer;
+    private Vector3 rotationLockPadlockBaseScale;
+    private AudioSource rotationLockAudioSource;
+    private AudioClip rotationLockRattleClip;
+    private AudioClip holdBlockedErrorClip;
+    private Coroutine rotationLockShakeCoroutine;
+    private GameObject rotationLockShakePiece;
+    private Vector3 rotationLockShakeOffset;
+    private float rotationLockFlashUntil;
+    private float nextRotationLockFeedbackTime;
+    private float nextHoldBlockedFeedbackTime;
+
+    private GameObject changguiHoldSealRoot;
+    private GameObject changguiNextObscurerRoot;
+    private Image gumihoScreenTone;
+    private GameObject gumihoHoldMagicRoot;
+    private GameObject reverseArrowWorldRoot;
+    private GameObject reverseArrowVisualPiece;
+    private GameObject hardDropMagicWorldRoot;
+    private GameObject hardDropMagicGhost;
+    private Sprite runtimeWhiteSprite;
 
     private PvPLineController lineController;
     private Player1_TetrominoSpawner playerSpawner;
@@ -116,16 +146,17 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private GameObject activeMonsterRig;
     private Animator activeMonsterAnimator;
     private Coroutine monsterAnimationCoroutine;
+    private string activeJangsanbeomIdleState;
     private Image monsterHpFrame;
     private Image monsterHpFill;
     private GameObject bossHpOrnaments;
     private GameObject debuffFxRoot;
-    private GameObject rotationLockIcon;
-    private GameObject randomNextIcon;
-    private GameObject swapInputIcon;
-    private GameObject reverseInputIcon;
+    private GameObject debuffPipRoot;
     private Image[] debuffEdges;
     private Image[] debuffPips;
+    private bool combatEffectWasActive;
+    private MonsterEffect previousCombatEffect;
+    private float combatEffectFlashStartedAt = -10f;
     private GameObject resultPanel;
     private TextMeshProUGUI resultText;
 
@@ -189,6 +220,10 @@ public sealed class PvEPrototypeController : MonoBehaviour
         startGameMatch = FindAnyObjectByType<StartGameMatch>();
         gameCharacter = FindAnyObjectByType<GameCharacter>();
         unremoveableGarbagePrefab = Resources.Load<GameObject>("Unremoveable Block");
+        dokkaebiPadlockSprite = Resources.Load<Sprite>("PvE/Effects/DokkaebiPadlock");
+        changguiHoldSealSprite = LoadUiEffectSprite("PvE/Effects/Concepts/ChangguiHoldSeal");
+        changguiNextFogSprite = LoadUiEffectSprite("PvE/Effects/Concepts/ChangguiNextFog-v3");
+        BuildRotationLockFeedbackAudio();
         ConfigurePvEBattleLayout();
         FindHoldUi();
         BuildPrototypeUi();
@@ -205,6 +240,9 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     private void OnDisable()
     {
+        ClearRotationLockWorldVisual();
+        ClearGumihoWorldVisuals();
+        RestoreEffectRendererColors();
         Player1_TetrisBlock.OnSendGarbageLinesToOpponent -= HandleLineClear;
         Player1_TetrisBlock.OnAddToGridFunctionCalled -= HandlePieceLocked;
         Player1_TetrisBlock.OnGameOver -= HandleGameOver;
@@ -225,6 +263,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private void Update()
     {
         UpdateCombatVisuals();
+        if (Input.GetKeyDown(KeyCode.F8))
+            TryAdvanceDemoStage();
         if (!IsBattleActive || startGameMatch == null || !startGameMatch.gameStarted) return;
         if (sealPlacementsRemaining > 0) return;
 
@@ -249,6 +289,16 @@ public sealed class PvEPrototypeController : MonoBehaviour
         RefreshUi();
     }
 
+    private void TryAdvanceDemoStage()
+    {
+        if (!IsBattleActive || battleEnded || stageTransitioning) return;
+        if (startGameMatch == null || !startGameMatch.gameStarted) return;
+
+        // 시연용 키도 실제 처치 흐름을 사용해 VS 연출, 보드 초기화,
+        // 상태이상 정리와 다음 라운드 시작을 함께 검증한다.
+        ApplyDamage(Mathf.Max(1, currentHp), 0, "시연용 다음 라운드");
+    }
+
     private void ConfigurePvEBattleLayout()
     {
         string[] p2OnlyObjects = { "P2Background", "P2UI", "P2Select", "P2Ready" };
@@ -268,10 +318,16 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
         foreach (Image image in startGameMatch.GamePlayer1.GetComponentsInChildren<Image>(true))
         {
-            if (!image.name.StartsWith("HoldTextImage")) continue;
-            holdUiImage = image;
-            holdUiDefaultColor = image.color;
-            break;
+            if (image.name.StartsWith("HoldTextImage"))
+            {
+                holdUiImage = image;
+                holdUiDefaultColor = image.color;
+            }
+            else if (image.name.StartsWith("NextTextImage"))
+            {
+                nextUiImage = image;
+                nextUiDefaultColor = image.color;
+            }
         }
     }
 
@@ -283,6 +339,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
         holdUiImage.color = stageIndex == 0
             ? new Color(0.18f, 0.2f, 0.24f, 0.38f)
             : holdUiDefaultColor;
+        if (changguiHoldSealRoot != null)
+            changguiHoldSealRoot.SetActive(stageIndex == 0 && !battleEnded);
     }
 
     private void StartStage(int index)
@@ -305,6 +363,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
         sealCasting = false;
         attackPending = false;
         attackWarningVisual = false;
+        combatEffectWasActive = false;
+        combatEffectFlashStartedAt = -10f;
         attackSequence++;
         RefreshHoldUi();
         combatUnlockTime = stageTransitioning ? float.PositiveInfinity : Time.time;
@@ -358,6 +418,13 @@ public sealed class PvEPrototypeController : MonoBehaviour
             controllerPath = "PvE/MonsterRigs/Gumiho/gumiho_animator";
             idleState = "gumiho_idle";
         }
+        else if (index == 3)
+        {
+            resourcePath = "PvE/MonsterRigs/Jangsanbeom/jangsanbeom_rig_unity";
+            controllerPath = "PvE/MonsterRigs/Jangsanbeom/jangsanbeom_animator";
+            idleState = "jangsanbeom_idle";
+            activeJangsanbeomIdleState = idleState;
+        }
         else
         {
             return false;
@@ -386,7 +453,15 @@ public sealed class PvEPrototypeController : MonoBehaviour
         if (controller != null)
             activeMonsterAnimator.runtimeAnimatorController = controller;
         activeMonsterAnimator.Play(idleState, 0, 0f);
+        StartCoroutine(RefitAnimatedMonsterAfterIdleFrame(activeMonsterRig));
         return true;
+    }
+
+    private IEnumerator RefitAnimatedMonsterAfterIdleFrame(GameObject expectedRig)
+    {
+        yield return null;
+        if (expectedRig == null || expectedRig != activeMonsterRig) yield break;
+        FitAnimatedMonsterToRightSide(expectedRig.GetComponentsInChildren<SpriteRenderer>(true));
     }
 
     private void FitAnimatedMonsterToRightSide(SpriteRenderer[] renderers)
@@ -396,23 +471,28 @@ public sealed class PvEPrototypeController : MonoBehaviour
         Bounds bounds = renderers[0].bounds;
         for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
 
-        // 리그마다 원본 바운드와 피벗이 달라도 HUD를 침범하지 않도록
-        // 같은 키와 같은 발 위치를 기준으로 배치한다.
-        const float targetWorldHeight = 15f;
+        // 원본 피벗이 아니라 실제 렌더링 바운드를 기준으로 모든 몬스터를
+        // 오른쪽 전투 영역의 동일한 중심선과 발 위치에 배치한다.
+        Camera camera = Camera.main;
+        float targetWorldHeight = camera != null
+            ? camera.orthographicSize * 2f * 0.64f
+            : 15f;
         float scale = bounds.size.y > 0.01f ? targetWorldHeight / bounds.size.y : 1f;
         activeMonsterRig.transform.localScale *= scale;
 
         bounds = renderers[0].bounds;
         for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
 
-        Camera camera = Camera.main;
-        float targetX = camera != null
-            ? camera.transform.position.x + camera.orthographicSize * camera.aspect * 0.4f
-            : 36.1f;
-        float targetBottomY = camera != null
-            ? camera.transform.position.y - camera.orthographicSize * 0.2f
-            : 10.8f;
-        Vector3 targetAnchor = new Vector3(targetX, targetBottomY, 0f);
+        Vector3 targetAnchor;
+        if (camera != null)
+        {
+            Vector3 viewportAnchor = camera.ViewportToWorldPoint(new Vector3(0.72f, 0.22f, Mathf.Abs(camera.transform.position.z)));
+            targetAnchor = new Vector3(viewportAnchor.x, viewportAnchor.y, 0f);
+        }
+        else
+        {
+            targetAnchor = new Vector3(36.1f, 8.8f, 0f);
+        }
         Vector3 currentAnchor = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
         Vector3 offset = targetAnchor - currentAnchor;
         activeMonsterRig.transform.position += offset;
@@ -428,6 +508,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         if (activeMonsterRig != null) Destroy(activeMonsterRig);
         activeMonsterRig = null;
         activeMonsterAnimator = null;
+        activeJangsanbeomIdleState = null;
     }
 
     private float CurrentAttackInterval
@@ -612,7 +693,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
     {
         MonsterDefinition monster = Monsters[stageIndex];
         MonsterEffect effect = monster.Effect;
-        PlayAnimatedMonsterSkill();
 
         if (effect == MonsterEffect.BossCycle)
         {
@@ -632,6 +712,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
                 : MonsterEffect.ReverseControls;
             bossPatternIndex++;
         }
+
+        PlayAnimatedMonsterSkill(effect);
 
         lastMonsterAttackPower = monster.IsBoss
             ? (currentHp <= monster.MaxHp / 2 ? 4 : 3)
@@ -664,9 +746,15 @@ public sealed class PvEPrototypeController : MonoBehaviour
         }
     }
 
-    private void PlayAnimatedMonsterSkill()
+    private void PlayAnimatedMonsterSkill(MonsterEffect effect)
     {
         if (activeMonsterAnimator == null) return;
+
+        if (stageIndex == 3)
+        {
+            PlayJangsanbeomSkill(effect);
+            return;
+        }
 
         string skillState;
         string idleState;
@@ -688,6 +776,74 @@ public sealed class PvEPrototypeController : MonoBehaviour
         if (monsterAnimationCoroutine != null) StopCoroutine(monsterAnimationCoroutine);
         activeMonsterAnimator.Play(skillState, 0, 0f);
         monsterAnimationCoroutine = StartCoroutine(ReturnMonsterToIdle(activeMonsterAnimator, idleState));
+    }
+
+    private void PlayJangsanbeomSkill(MonsterEffect effect)
+    {
+        string changeState;
+        string attackState;
+        string idleState;
+        float changeDuration;
+
+        switch (effect)
+        {
+            case MonsterEffect.RotationLock:
+                changeState = "jangsanbeom_dokkaebi";
+                attackState = "jangsanbeom_atk_dokkaebi";
+                idleState = "jangsanbeom_idle_dokkaebi";
+                changeDuration = 0.77f;
+                break;
+
+            case MonsterEffect.RandomNext:
+                changeState = "jangsanbeom_changgui";
+                attackState = "jangsanbeom_atk_changgui";
+                idleState = "jangsanbeom_idle_changgui";
+                changeDuration = 0.77f;
+                break;
+
+            default:
+                changeState = "jangsanbeom_gumiho";
+                attackState = "jangsanbeom_atk_gumiho";
+                idleState = "jangsanbeom_idle_gumiho";
+                changeDuration = 0.84f;
+                break;
+        }
+
+        bool needsMaskChange = activeJangsanbeomIdleState != idleState;
+        if (monsterAnimationCoroutine != null) StopCoroutine(monsterAnimationCoroutine);
+        monsterAnimationCoroutine = StartCoroutine(PlayJangsanbeomSkillSequence(
+            activeMonsterAnimator,
+            needsMaskChange ? changeState : null,
+            changeDuration,
+            attackState,
+            idleState));
+        activeJangsanbeomIdleState = idleState;
+    }
+
+    private IEnumerator PlayJangsanbeomSkillSequence(
+        Animator expectedAnimator,
+        string changeState,
+        float changeDuration,
+        string attackState,
+        string idleState)
+    {
+        if (!string.IsNullOrEmpty(changeState))
+        {
+            expectedAnimator.Play(changeState, 0, 0f);
+            yield return new WaitForSeconds(changeDuration);
+        }
+
+        if (expectedAnimator == null || expectedAnimator != activeMonsterAnimator)
+        {
+            monsterAnimationCoroutine = null;
+            yield break;
+        }
+
+        expectedAnimator.Play(attackState, 0, 0f);
+        yield return new WaitForSeconds(1.07f);
+        if (expectedAnimator != null && expectedAnimator == activeMonsterAnimator)
+            expectedAnimator.Play(idleState, 0, 0f);
+        monsterAnimationCoroutine = null;
     }
 
     private IEnumerator ReturnMonsterToIdle(Animator expectedAnimator, string idleState)
@@ -755,12 +911,114 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     public void NotifyRotationBlocked()
     {
-        if (IsRotationLocked) ShowMessage("회전이 봉인되었습니다.");
+        if (!IsRotationLocked) return;
+
+        ShowMessage("회전이 봉인되었습니다.");
+        rotationLockFlashUntil = Time.unscaledTime + 0.18f;
+        if (Time.unscaledTime < nextRotationLockFeedbackTime) return;
+
+        nextRotationLockFeedbackTime = Time.unscaledTime + 0.14f;
+        if (rotationLockAudioSource != null && rotationLockRattleClip != null)
+            rotationLockAudioSource.PlayOneShot(rotationLockRattleClip, 0.72f);
+
+        StopRotationLockShake();
+        GameObject currentPiece = playerSpawner != null ? playerSpawner.CurrentTetromino : null;
+        if (currentPiece != null)
+            rotationLockShakeCoroutine = StartCoroutine(ShakeRotationLockedPiece(currentPiece));
+    }
+
+    private void BuildRotationLockFeedbackAudio()
+    {
+        rotationLockAudioSource = gameObject.AddComponent<AudioSource>();
+        rotationLockAudioSource.playOnAwake = false;
+        rotationLockAudioSource.spatialBlend = 0f;
+        rotationLockAudioSource.volume = 0.75f;
+
+        const int sampleRate = 22050;
+        const float duration = 0.17f;
+        int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+        float[] samples = new float[sampleCount];
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float time = (float)i / sampleRate;
+            float bodyEnvelope = Mathf.Exp(-time * 17f);
+            float clickEnvelope = Mathf.Exp(-time * 48f);
+            float body = Mathf.Sin(2f * Mathf.PI * 92f * time)
+                + 0.38f * Mathf.Sin(2f * Mathf.PI * 147f * time);
+            float metal = Mathf.Sin(2f * Mathf.PI * 610f * time)
+                * Mathf.Sin(2f * Mathf.PI * 37f * time);
+            samples[i] = Mathf.Clamp((body * bodyEnvelope * 0.34f) + (metal * clickEnvelope * 0.18f), -0.72f, 0.72f);
+        }
+
+        rotationLockRattleClip = AudioClip.Create("Dokkaebi Lock Rattle", sampleCount, 1, sampleRate, false);
+        rotationLockRattleClip.SetData(samples, 0);
+
+        const float errorDuration = 0.15f;
+        int errorSampleCount = Mathf.CeilToInt(sampleRate * errorDuration);
+        float[] errorSamples = new float[errorSampleCount];
+        for (int i = 0; i < errorSampleCount; i++)
+        {
+            float time = (float)i / sampleRate;
+            bool secondBeep = time >= 0.075f;
+            float localTime = secondBeep ? time - 0.075f : time;
+            float envelope = localTime < 0.055f ? Mathf.Sin(Mathf.PI * localTime / 0.055f) : 0f;
+            float frequency = secondBeep ? 510f : 760f;
+            errorSamples[i] = Mathf.Sin(2f * Mathf.PI * frequency * time) * envelope * 0.38f;
+        }
+
+        holdBlockedErrorClip = AudioClip.Create("Changgui Hold Error", errorSampleCount, 1, sampleRate, false);
+        holdBlockedErrorClip.SetData(errorSamples, 0);
+    }
+
+    private IEnumerator ShakeRotationLockedPiece(GameObject piece)
+    {
+        rotationLockShakePiece = piece;
+        rotationLockShakeOffset = Vector3.zero;
+        const float duration = 0.13f;
+        float elapsed = 0f;
+
+        while (elapsed < duration
+            && rotationLockShakePiece != null
+            && playerSpawner != null
+            && playerSpawner.CurrentTetromino == rotationLockShakePiece)
+        {
+            rotationLockShakePiece.transform.position -= rotationLockShakeOffset;
+            elapsed += Time.unscaledDeltaTime;
+            float progress = Mathf.Clamp01(elapsed / duration);
+            float strength = (1f - progress) * 0.11f;
+            rotationLockShakeOffset = Vector3.right * (Mathf.Sin(progress * Mathf.PI * 7f) * strength);
+            rotationLockShakePiece.transform.position += rotationLockShakeOffset;
+            yield return null;
+        }
+
+        if (rotationLockShakePiece != null)
+            rotationLockShakePiece.transform.position -= rotationLockShakeOffset;
+        rotationLockShakeOffset = Vector3.zero;
+        rotationLockShakePiece = null;
+        rotationLockShakeCoroutine = null;
+    }
+
+    private void StopRotationLockShake()
+    {
+        if (rotationLockShakeCoroutine != null)
+            StopCoroutine(rotationLockShakeCoroutine);
+        if (rotationLockShakePiece != null)
+            rotationLockShakePiece.transform.position -= rotationLockShakeOffset;
+        rotationLockShakeOffset = Vector3.zero;
+        rotationLockShakePiece = null;
+        rotationLockShakeCoroutine = null;
     }
 
     public void NotifyHoldBlocked()
     {
-        if (IsHoldLocked) ShowMessage("창귀의 패시브로 HOLD를 사용할 수 없습니다.");
+        if (!IsHoldLocked) return;
+
+        ShowMessage("창귀의 패시브로 HOLD를 사용할 수 없습니다.");
+        if (Time.unscaledTime < nextHoldBlockedFeedbackTime) return;
+
+        nextHoldBlockedFeedbackTime = Time.unscaledTime + 0.16f;
+        if (rotationLockAudioSource != null && holdBlockedErrorClip != null)
+            rotationLockAudioSource.PlayOneShot(holdBlockedErrorClip, 0.72f);
     }
 
     public bool ConsumeRandomizedSpawn()
@@ -1135,7 +1393,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         portraitRect.anchorMin = new Vector2(0.5f, 1f);
         portraitRect.anchorMax = new Vector2(0.5f, 1f);
         portraitRect.pivot = new Vector2(0.5f, 1f);
-        portraitRect.anchoredPosition = new Vector2(390f, -140f);
+        portraitRect.anchoredPosition = new Vector2(420f, -105f);
         portraitRect.sizeDelta = new Vector2(680f, 680f);
         monsterPortrait = portrait.GetComponent<Image>();
         monsterPortrait.preserveAspect = true;
@@ -1249,31 +1507,123 @@ public sealed class PvEPrototypeController : MonoBehaviour
             CreateAnchoredImage("Skill Edge Right", debuffFxRoot.transform, new Vector2(955f, 0f), new Vector2(10f, 1080f), Color.clear),
         };
 
-        rotationLockIcon = CreateEffectIconRoot("Rotation Lock Icon", debuffFxRoot.transform);
-        BuildRotationLockIcon(rotationLockIcon.transform);
-        randomNextIcon = CreateEffectIconRoot("Random Next Icon", debuffFxRoot.transform);
-        BuildRandomNextIcon(randomNextIcon.transform);
-        swapInputIcon = CreateEffectIconRoot("Swap Input Icon", debuffFxRoot.transform);
-        BuildSwapInputIcon(swapInputIcon.transform);
-        reverseInputIcon = CreateEffectIconRoot("Reverse Input Icon", debuffFxRoot.transform);
-        BuildReverseInputIcon(reverseInputIcon.transform);
-
+        debuffPipRoot = CreateAnchoredEffectRoot(
+            "Skill Duration Dots",
+            debuffFxRoot.transform,
+            new Vector2(0f, -92f),
+            new Vector2(140f, 24f));
+        Sprite dotSprite = Resources.GetBuiltinResource<Sprite>("UI/Skin/Knob.psd");
         debuffPips = new Image[5];
         for (int i = 0; i < debuffPips.Length; i++)
         {
-            debuffPips[i] = CreateAnchoredImage(
-                $"Skill Duration Pip {i + 1}",
-                debuffFxRoot.transform,
-                new Vector2(-310f + i * 20f, -205f),
-                new Vector2(12f, 12f),
+            Image dot = CreateCenteredImage(
+                $"Skill Duration Dot {i + 1}",
+                debuffPipRoot.transform,
+                new Vector2(-36f + i * 18f, 0f),
+                new Vector2(10f, 10f),
                 Color.clear);
-            debuffPips[i].rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            dot.sprite = dotSprite;
+            dot.preserveAspect = true;
+            debuffPips[i] = dot;
         }
 
+        BuildTargetedStatusEffectUi();
         debuffFxRoot.SetActive(false);
     }
 
-    private static GameObject CreateEffectIconRoot(string name, Transform parent)
+    private void BuildTargetedStatusEffectUi()
+    {
+        gumihoScreenTone = CreateImage(
+            "Gumiho Enchantment Screen Tone",
+            debuffFxRoot.transform,
+            new Color(0.48f, 0.08f, 0.68f, 0f)).GetComponent<Image>();
+        RectTransform toneRect = gumihoScreenTone.rectTransform;
+        toneRect.anchorMin = Vector2.zero;
+        toneRect.anchorMax = Vector2.one;
+        toneRect.offsetMin = Vector2.zero;
+        toneRect.offsetMax = Vector2.zero;
+        gumihoScreenTone.raycastTarget = false;
+        gumihoScreenTone.transform.SetAsFirstSibling();
+        gumihoScreenTone.gameObject.SetActive(false);
+
+        if (holdUiImage != null)
+        {
+            RectTransform overlayRect = overlayCanvas.transform as RectTransform;
+            changguiHoldSealRoot = CreateUiOverlayRoot("Changgui Hold Seal", overlayRect, new Vector2(190f, 126f), Vector2.zero);
+            Image holdSeal = CreateCenteredImage("Hold Seal Artwork", changguiHoldSealRoot.transform, Vector2.zero, new Vector2(190f, 126f), Color.white);
+            holdSeal.sprite = changguiHoldSealSprite;
+            holdSeal.preserveAspect = true;
+            changguiHoldSealRoot.SetActive(stageIndex == 0);
+
+            gumihoHoldMagicRoot = CreateUiOverlayRoot("Gumiho Hold Magic Circle", overlayRect, new Vector2(210f, 146f), Vector2.zero);
+            Sprite dotSprite = Resources.GetBuiltinResource<Sprite>("UI/Skin/Knob.psd");
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = i * Mathf.PI * 2f / 12f;
+                Image rune = CreateCenteredImage(
+                    $"Hold Magic Rune {i + 1}",
+                    gumihoHoldMagicRoot.transform,
+                    new Vector2(Mathf.Cos(angle) * 74f, Mathf.Sin(angle) * 48f),
+                    new Vector2(i % 3 == 0 ? 11f : 7f, i % 3 == 0 ? 11f : 7f),
+                    i % 2 == 0 ? new Color(0.95f, 0.25f, 1f, 0.9f) : new Color(0.48f, 0.18f, 1f, 0.88f));
+                rune.sprite = dotSprite;
+                rune.preserveAspect = true;
+            }
+            gumihoHoldMagicRoot.SetActive(false);
+        }
+
+        if (nextUiImage != null)
+        {
+            RectTransform overlayRect = overlayCanvas.transform as RectTransform;
+            changguiNextObscurerRoot = CreateUiOverlayRoot(
+                "Changgui Next Fog Seal",
+                overlayRect,
+                new Vector2(176f, 430f),
+                Vector2.zero);
+            Image nextFog = CreateCenteredImage("Next Fog Artwork", changguiNextObscurerRoot.transform, Vector2.zero, new Vector2(176f, 430f), Color.white);
+            nextFog.sprite = changguiNextFogSprite;
+            nextFog.preserveAspect = true;
+            changguiNextObscurerRoot.SetActive(false);
+        }
+    }
+
+    private static Sprite LoadUiEffectSprite(string resourcePath)
+    {
+        // 자동 슬라이스된 Multiple Sprite의 첫 조각이 선택되지 않도록
+        // 원본 텍스처 전체 영역으로 UI Sprite를 만든다.
+        Texture2D texture = Resources.Load<Texture2D>(resourcePath);
+        if (texture != null)
+        {
+            return Sprite.Create(
+                texture,
+                new Rect(0f, 0f, texture.width, texture.height),
+                new Vector2(0.5f, 0.5f),
+                100f);
+        }
+
+        Sprite importedSprite = Resources.Load<Sprite>(resourcePath);
+        if (importedSprite == null)
+        {
+            Debug.LogWarning($"[PvE] UI 효과 이미지를 불러오지 못했습니다: Resources/{resourcePath}.png");
+            return null;
+        }
+        return importedSprite;
+    }
+
+    private static GameObject CreateUiOverlayRoot(string name, RectTransform parent, Vector2 size, Vector2 position)
+    {
+        GameObject root = new GameObject(name, typeof(RectTransform));
+        root.transform.SetParent(parent, false);
+        RectTransform rect = root.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        return root;
+    }
+
+    private static GameObject CreateAnchoredEffectRoot(string name, Transform parent, Vector2 position, Vector2 size)
     {
         GameObject root = new GameObject(name, typeof(RectTransform));
         root.transform.SetParent(parent, false);
@@ -1281,78 +1631,26 @@ public sealed class PvEPrototypeController : MonoBehaviour
         rect.anchorMin = new Vector2(0.5f, 1f);
         rect.anchorMax = new Vector2(0.5f, 1f);
         rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = new Vector2(-270f, -145f);
-        rect.sizeDelta = new Vector2(96f, 96f);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
         return root;
-    }
-
-    private static void BuildRotationLockIcon(Transform parent)
-    {
-        Color red = new Color(1f, 0.2f, 0.13f, 0.92f);
-        Image plate = CreateCenteredImage("Seal Plate", parent, Vector2.zero, new Vector2(72f, 72f), new Color(0.24f, 0.015f, 0.03f, 0.68f));
-        plate.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        CreateCenteredImage("Seal Top", parent, new Vector2(0f, 29f), new Vector2(54f, 7f), red);
-        CreateCenteredImage("Seal Bottom", parent, new Vector2(0f, -29f), new Vector2(54f, 7f), red);
-        CreateCenteredImage("Seal Left", parent, new Vector2(-29f, 0f), new Vector2(7f, 54f), red);
-        CreateCenteredImage("Seal Right", parent, new Vector2(29f, 0f), new Vector2(7f, 54f), red);
-        Image slash = CreateCenteredImage("Rotation Slash", parent, Vector2.zero, new Vector2(88f, 10f), red);
-        slash.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
-    }
-
-    private static void BuildRandomNextIcon(Transform parent)
-    {
-        Image plate = CreateCenteredImage("Glitch Plate", parent, Vector2.zero, new Vector2(72f, 72f), new Color(0.025f, 0.12f, 0.2f, 0.68f));
-        plate.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        Color cyan = new Color(0.05f, 0.9f, 1f, 0.95f);
-        Color pink = new Color(1f, 0.12f, 0.72f, 0.95f);
-        CreateCenteredImage("Glitch A", parent, new Vector2(-23f, 18f), new Vector2(25f, 25f), cyan);
-        CreateCenteredImage("Glitch B", parent, new Vector2(4f, 18f), new Vector2(25f, 25f), pink);
-        CreateCenteredImage("Glitch C", parent, new Vector2(23f, -10f), new Vector2(25f, 25f), cyan);
-        CreateCenteredImage("Glitch D", parent, new Vector2(-6f, -20f), new Vector2(25f, 25f), pink);
-    }
-
-    private static void BuildSwapInputIcon(Transform parent)
-    {
-        Color violet = new Color(0.88f, 0.2f, 1f, 0.95f);
-        Image plate = CreateCenteredImage("Swap Plate", parent, Vector2.zero, new Vector2(72f, 72f), new Color(0.16f, 0.02f, 0.22f, 0.72f));
-        plate.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        CreateCenteredImage("Swap Upper", parent, new Vector2(0f, 16f), new Vector2(62f, 8f), violet);
-        CreateCenteredImage("Swap Lower", parent, new Vector2(0f, -16f), new Vector2(62f, 8f), violet);
-        Image upperHead = CreateCenteredImage("Swap Upper Head", parent, new Vector2(28f, 8f), new Vector2(25f, 8f), violet);
-        upperHead.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
-        Image lowerHead = CreateCenteredImage("Swap Lower Head", parent, new Vector2(-28f, -8f), new Vector2(25f, 8f), violet);
-        lowerHead.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
-    }
-
-    private static void BuildReverseInputIcon(Transform parent)
-    {
-        Color teal = new Color(0.1f, 1f, 0.68f, 0.95f);
-        Image plate = CreateCenteredImage("Reverse Plate", parent, Vector2.zero, new Vector2(72f, 72f), new Color(0.015f, 0.17f, 0.13f, 0.72f));
-        plate.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        Image leftTop = CreateCenteredImage("Reverse Left Top", parent, new Vector2(-20f, 10f), new Vector2(38f, 9f), teal);
-        leftTop.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        Image leftBottom = CreateCenteredImage("Reverse Left Bottom", parent, new Vector2(-20f, -10f), new Vector2(38f, 9f), teal);
-        leftBottom.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
-        Image rightTop = CreateCenteredImage("Reverse Right Top", parent, new Vector2(20f, 10f), new Vector2(38f, 9f), teal);
-        rightTop.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
-        Image rightBottom = CreateCenteredImage("Reverse Right Bottom", parent, new Vector2(20f, -10f), new Vector2(38f, 9f), teal);
-        rightBottom.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
     }
 
     private void UpdateCombatVisuals()
     {
         if (debuffFxRoot == null) return;
 
+        RestoreEffectRendererColors();
+        RestoreTargetUiColors();
+
         MonsterEffect visualEffect = MonsterEffect.BossCycle;
         int remaining = 0;
-        int maximum = 0;
         bool hasEffect = false;
 
         if (randomizedSpawnsRemaining > 0)
         {
             visualEffect = MonsterEffect.RandomNext;
             remaining = randomizedSpawnsRemaining;
-            maximum = Monsters[stageIndex].IsBoss ? 5 : 3;
             hasEffect = true;
         }
         else if (activeDebuff != PlayerDebuff.None || pendingDebuff != PlayerDebuff.None)
@@ -1362,47 +1660,457 @@ public sealed class PvEPrototypeController : MonoBehaviour
             remaining = activeDebuff != PlayerDebuff.None
                 ? activeDebuffPlacementsRemaining
                 : pendingDebuffPlacements;
-            maximum = activeDebuff != PlayerDebuff.None
-                ? Mathf.Max(1, activeDebuffMaxPlacements)
-                : Mathf.Max(1, pendingDebuffPlacements);
             hasEffect = remaining > 0;
         }
 
-        bool visible = hasEffect || attackWarningVisual;
+        UpdateRotationLockWorldVisual(IsRotationLocked);
+        UpdateChangguiTargetVisuals(randomizedSpawnsRemaining > 0);
+        UpdateGumihoTargetVisuals(IsHorizontalInputReversed, IsHoldHardDropSwapped);
+
+        if (hasEffect && (!combatEffectWasActive || previousCombatEffect != visualEffect))
+            combatEffectFlashStartedAt = Time.unscaledTime;
+
+        combatEffectWasActive = hasEffect;
+        if (hasEffect) previousCombatEffect = visualEffect;
+
+        float flashAge = Time.unscaledTime - combatEffectFlashStartedAt;
+        float activationFlash = flashAge < 0.55f
+            ? Mathf.Pow(1f - Mathf.Clamp01(flashAge / 0.55f), 2f)
+            : 0f;
+        bool visible = hasEffect || attackWarningVisual || activationFlash > 0f;
         debuffFxRoot.SetActive(visible);
         if (!visible) return;
-
-        rotationLockIcon.SetActive(hasEffect && visualEffect == MonsterEffect.RotationLock);
-        randomNextIcon.SetActive(hasEffect && visualEffect == MonsterEffect.RandomNext);
-        swapInputIcon.SetActive(hasEffect && visualEffect == MonsterEffect.SwapHoldHardDrop);
-        reverseInputIcon.SetActive(hasEffect && visualEffect == MonsterEffect.ReverseControls);
 
         Color effectColor = attackWarningVisual
             ? new Color(1f, 0.34f, 0.08f, 1f)
             : GetEffectColor(visualEffect);
-        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (attackWarningVisual ? 12f : 6f));
-        float edgeAlpha = attackWarningVisual ? Mathf.Lerp(0.18f, 0.8f, pulse) : Mathf.Lerp(0.08f, 0.42f, pulse);
+        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (attackWarningVisual ? 12f : 5f));
+        float warningAlpha = attackWarningVisual ? Mathf.Lerp(0.12f, 0.62f, pulse) : 0f;
+        float edgeAlpha = Mathf.Max(warningAlpha, activationFlash * 0.72f);
         foreach (Image edge in debuffEdges)
             edge.color = new Color(effectColor.r, effectColor.g, effectColor.b, edgeAlpha);
 
+        debuffPipRoot.SetActive(hasEffect);
         for (int i = 0; i < debuffPips.Length; i++)
         {
-            bool inRange = hasEffect && i < maximum;
-            debuffPips[i].gameObject.SetActive(inRange);
-            if (!inRange) continue;
-            float alpha = i < remaining ? 0.98f : 0.16f;
-            debuffPips[i].color = new Color(effectColor.r, effectColor.g, effectColor.b, alpha);
+            bool isRemaining = hasEffect && i < remaining;
+            debuffPips[i].gameObject.SetActive(isRemaining);
+            if (!isRemaining) continue;
+
+            debuffPips[i].color = new Color(effectColor.r, effectColor.g, effectColor.b, 0.82f);
+            float dotPulse = 0.9f + 0.12f * Mathf.Sin(Time.unscaledTime * 6f + i * 0.7f);
+            debuffPips[i].rectTransform.localScale = new Vector3(dotPulse, dotPulse, 1f);
         }
 
-        GameObject activeIcon = visualEffect == MonsterEffect.RotationLock ? rotationLockIcon
-            : visualEffect == MonsterEffect.RandomNext ? randomNextIcon
-            : visualEffect == MonsterEffect.SwapHoldHardDrop ? swapInputIcon
-            : reverseInputIcon;
-        if (hasEffect && activeIcon != null)
+        if (hasEffect)
+            ApplyTargetEffect(visualEffect, effectColor, pulse);
+    }
+
+    private void UpdateChangguiTargetVisuals(bool randomNextActive)
+    {
+        bool holdLocked = IsHoldLocked;
+        SyncHoldOverlayPosition(changguiHoldSealRoot, Vector2.zero);
+        if (changguiHoldSealRoot != null)
+            changguiHoldSealRoot.SetActive(holdLocked);
+        if (holdLocked && playerSpawner != null)
+            TintTetromino(playerSpawner.HoldTetromino, new Color(0.28f, 0.3f, 0.34f, 1f), 0.78f);
+
+        SyncRectOverlayPosition(changguiNextObscurerRoot, nextUiImage != null ? nextUiImage.rectTransform : null, new Vector2(0f, -238f));
+        if (changguiNextObscurerRoot != null)
+            changguiNextObscurerRoot.SetActive(randomNextActive);
+    }
+
+    private void UpdateGumihoTargetVisuals(bool reverseActive, bool swapActive)
+    {
+        bool enchanted = reverseActive || swapActive;
+        if (gumihoScreenTone != null)
         {
-            float scale = Mathf.Lerp(0.96f, 1.06f, pulse);
-            activeIcon.transform.localScale = new Vector3(scale, scale, 1f);
+            gumihoScreenTone.gameObject.SetActive(enchanted);
+            if (enchanted)
+            {
+                float tonePulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 2.2f);
+                Color tone = reverseActive
+                    ? new Color(0.46f, 0.06f, 0.62f, Mathf.Lerp(0.055f, 0.1f, tonePulse))
+                    : new Color(0.62f, 0.06f, 0.58f, Mathf.Lerp(0.06f, 0.115f, tonePulse));
+                gumihoScreenTone.color = tone;
+            }
         }
+
+        if (gumihoHoldMagicRoot != null)
+        {
+            SyncHoldOverlayPosition(gumihoHoldMagicRoot, Vector2.zero);
+            gumihoHoldMagicRoot.SetActive(swapActive);
+            if (swapActive)
+                gumihoHoldMagicRoot.transform.localRotation = Quaternion.Euler(0f, 0f, Time.unscaledTime * 32f);
+        }
+
+        UpdateReverseArrowWorldVisual(reverseActive);
+        UpdateHardDropMagicWorldVisual(swapActive);
+    }
+
+    private void SyncHoldOverlayPosition(GameObject overlay, Vector2 offset)
+    {
+        if (overlay == null) return;
+
+        if (playerSpawner != null && playerSpawner.holdTetrominoLocation != null && Camera.main != null)
+        {
+            Vector2 screenPoint = Camera.main.WorldToScreenPoint(playerSpawner.holdTetrominoLocation.transform.position);
+            SetOverlayScreenPosition(overlay, screenPoint, offset);
+            return;
+        }
+
+        SyncRectOverlayPosition(overlay, holdUiImage != null ? holdUiImage.rectTransform : null, offset);
+    }
+
+    private void SyncRectOverlayPosition(GameObject overlay, RectTransform target, Vector2 offset)
+    {
+        if (overlay == null || target == null) return;
+
+        Canvas targetCanvas = target.GetComponentInParent<Canvas>();
+        Camera targetCamera = targetCanvas != null && targetCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? targetCanvas.worldCamera
+            : null;
+        Vector2 screenPoint = RectTransformUtility.WorldToScreenPoint(targetCamera, target.TransformPoint(target.rect.center));
+        SetOverlayScreenPosition(overlay, screenPoint, offset);
+    }
+
+    private void SetOverlayScreenPosition(GameObject overlay, Vector2 screenPoint, Vector2 offset)
+    {
+        if (overlay == null || overlayCanvas == null) return;
+
+        RectTransform canvasRect = overlayCanvas.transform as RectTransform;
+        RectTransform overlayRect = overlay.GetComponent<RectTransform>();
+        if (canvasRect == null || overlayRect == null) return;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screenPoint, null, out Vector2 localPoint))
+            return;
+
+        overlayRect.anchoredPosition = localPoint + offset;
+        overlayRect.localScale = Vector3.one;
+        overlayRect.localRotation = Quaternion.identity;
+    }
+
+    private void UpdateRotationLockWorldVisual(bool visible)
+    {
+        GameObject currentPiece = playerSpawner != null ? playerSpawner.CurrentTetromino : null;
+        if (!visible || currentPiece == null || dokkaebiPadlockSprite == null)
+        {
+            ClearRotationLockWorldVisual();
+            return;
+        }
+
+        if (rotationLockWorldVisual == null || rotationLockVisualPiece != currentPiece)
+            CreateRotationLockWorldVisual(currentPiece);
+        if (rotationLockWorldVisual == null) return;
+
+        Vector3 center = Vector3.zero;
+        int cellCount = 0;
+        foreach (Transform cell in currentPiece.transform)
+        {
+            center += cell.position;
+            cellCount++;
+        }
+
+        if (cellCount == 0) return;
+
+        center /= cellCount;
+        rotationLockPadlockRenderer.transform.position = center + new Vector3(0f, 0f, -0.08f);
+        rotationLockPadlockRenderer.transform.rotation = Quaternion.identity;
+
+        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f);
+        float flash = Mathf.Clamp01((rotationLockFlashUntil - Time.unscaledTime) / 0.18f);
+        rotationLockPadlockRenderer.color = Color.Lerp(
+            new Color(1f, 1f, 1f, 0.94f),
+            new Color(1f, 0.22f, 0.08f, 1f),
+            flash);
+        float lockScale = 1f + pulse * 0.035f + flash * 0.18f;
+        rotationLockPadlockRenderer.transform.localScale = rotationLockPadlockBaseScale * lockScale;
+    }
+
+    private void CreateRotationLockWorldVisual(GameObject piece)
+    {
+        ClearRotationLockWorldVisual();
+        if (piece == null) return;
+
+        SpriteRenderer reference = piece.GetComponentInChildren<SpriteRenderer>(true);
+        int sortingLayerId = reference != null ? reference.sortingLayerID : 0;
+        int sortingOrder = reference != null ? reference.sortingOrder : 0;
+        int objectLayer = reference != null ? reference.gameObject.layer : piece.layer;
+
+        rotationLockWorldVisual = new GameObject("Dokkaebi Rotation Lock Visual");
+        rotationLockWorldVisual.transform.SetParent(transform, false);
+        rotationLockWorldVisual.layer = objectLayer;
+        rotationLockVisualPiece = piece;
+
+        GameObject padlockObject = new GameObject("Dokkaebi Padlock");
+        padlockObject.transform.SetParent(rotationLockWorldVisual.transform, false);
+        padlockObject.layer = objectLayer;
+        rotationLockPadlockRenderer = padlockObject.AddComponent<SpriteRenderer>();
+        rotationLockPadlockRenderer.sprite = dokkaebiPadlockSprite;
+        rotationLockPadlockRenderer.sortingLayerID = sortingLayerId;
+        rotationLockPadlockRenderer.sortingOrder = sortingOrder + 10;
+        rotationLockPadlockBaseScale = FitSpriteToWorldSize(dokkaebiPadlockSprite, 0.82f);
+        rotationLockPadlockRenderer.transform.localScale = rotationLockPadlockBaseScale;
+    }
+
+    private static Vector3 FitSpriteToWorldSize(Sprite sprite, float targetSize)
+    {
+        if (sprite == null) return Vector3.one;
+        float largestSide = Mathf.Max(sprite.bounds.size.x, sprite.bounds.size.y);
+        float scale = largestSide > 0f ? targetSize / largestSide : 1f;
+        return new Vector3(scale, scale, 1f);
+    }
+
+    private void ClearRotationLockWorldVisual()
+    {
+        if (rotationLockWorldVisual == null
+            && rotationLockVisualPiece == null
+            && rotationLockShakeCoroutine == null)
+            return;
+
+        StopRotationLockShake();
+        if (rotationLockWorldVisual != null) Destroy(rotationLockWorldVisual);
+        rotationLockWorldVisual = null;
+        rotationLockVisualPiece = null;
+        rotationLockPadlockRenderer = null;
+    }
+
+    private void UpdateReverseArrowWorldVisual(bool visible)
+    {
+        GameObject currentPiece = playerSpawner != null ? playerSpawner.CurrentTetromino : null;
+        if (!visible || currentPiece == null || !TryGetSpriteBounds(currentPiece, out Bounds bounds))
+        {
+            ClearReverseArrowWorldVisual();
+            return;
+        }
+
+        if (reverseArrowWorldRoot == null || reverseArrowVisualPiece != currentPiece)
+            CreateReverseArrowWorldVisual(currentPiece);
+        if (reverseArrowWorldRoot == null) return;
+
+        reverseArrowWorldRoot.transform.position = new Vector3(bounds.center.x, bounds.center.y, bounds.center.z - 0.1f);
+        float movement = 0.08f * Mathf.Sin(Time.unscaledTime * 5f);
+        Transform left = reverseArrowWorldRoot.transform.Find("Left Reversed Arrow");
+        Transform right = reverseArrowWorldRoot.transform.Find("Right Reversed Arrow");
+        if (left != null) left.localPosition = new Vector3(-bounds.extents.x - 0.52f - movement, 0f, 0f);
+        if (right != null) right.localPosition = new Vector3(bounds.extents.x + 0.52f + movement, 0f, 0f);
+    }
+
+    private void CreateReverseArrowWorldVisual(GameObject piece)
+    {
+        ClearReverseArrowWorldVisual();
+        if (piece == null) return;
+
+        SpriteRenderer reference = piece.GetComponentInChildren<SpriteRenderer>(true);
+        int sortingLayerId = reference != null ? reference.sortingLayerID : 0;
+        int sortingOrder = reference != null ? reference.sortingOrder + 12 : 12;
+        int objectLayer = reference != null ? reference.gameObject.layer : piece.layer;
+
+        reverseArrowWorldRoot = new GameObject("Gumiho Reversed Direction Arrows");
+        reverseArrowWorldRoot.transform.SetParent(transform, false);
+        reverseArrowWorldRoot.layer = objectLayer;
+        reverseArrowVisualPiece = piece;
+
+        CreateWorldArrow("Left Reversed Arrow", reverseArrowWorldRoot.transform, true, sortingLayerId, sortingOrder, objectLayer, new Color(0.96f, 0.25f, 0.92f, 0.96f));
+        CreateWorldArrow("Right Reversed Arrow", reverseArrowWorldRoot.transform, false, sortingLayerId, sortingOrder, objectLayer, new Color(0.5f, 0.24f, 1f, 0.96f));
+    }
+
+    private void CreateWorldArrow(string name, Transform parent, bool pointsRight, int sortingLayerId, int sortingOrder, int objectLayer, Color color)
+    {
+        GameObject arrow = new GameObject(name);
+        arrow.transform.SetParent(parent, false);
+        arrow.layer = objectLayer;
+
+        CreateWorldBar("Arrow Shaft", arrow.transform, new Vector2(0.56f, 0.1f), Vector2.zero, 0f, sortingLayerId, sortingOrder, objectLayer, color);
+        float headX = pointsRight ? 0.22f : -0.22f;
+        float firstRotation = pointsRight ? 42f : -42f;
+        float secondRotation = -firstRotation;
+        CreateWorldBar("Arrow Head Upper", arrow.transform, new Vector2(0.3f, 0.1f), new Vector2(headX, 0.1f), firstRotation, sortingLayerId, sortingOrder, objectLayer, color);
+        CreateWorldBar("Arrow Head Lower", arrow.transform, new Vector2(0.3f, 0.1f), new Vector2(headX, -0.1f), secondRotation, sortingLayerId, sortingOrder, objectLayer, color);
+    }
+
+    private void UpdateHardDropMagicWorldVisual(bool visible)
+    {
+        GameObject currentPiece = playerSpawner != null ? playerSpawner.CurrentTetromino : null;
+        Player1_TetrisBlock block = currentPiece != null ? currentPiece.GetComponent<Player1_TetrisBlock>() : null;
+        GameObject ghost = block != null ? block.GhostPiece : null;
+        if (!visible || ghost == null || !ghost.activeInHierarchy || !TryGetSpriteBounds(ghost, out Bounds bounds))
+        {
+            ClearHardDropMagicWorldVisual();
+            return;
+        }
+
+        if (hardDropMagicWorldRoot == null || hardDropMagicGhost != ghost)
+            CreateHardDropMagicWorldVisual(ghost);
+        if (hardDropMagicWorldRoot == null) return;
+
+        hardDropMagicWorldRoot.transform.position = new Vector3(bounds.center.x, bounds.center.y, bounds.center.z - 0.11f);
+        hardDropMagicWorldRoot.transform.rotation = Quaternion.Euler(0f, 0f, -Time.unscaledTime * 48f);
+        float radius = Mathf.Max(0.75f, bounds.extents.magnitude + 0.18f);
+        for (int i = 0; i < hardDropMagicWorldRoot.transform.childCount; i++)
+        {
+            Transform rune = hardDropMagicWorldRoot.transform.GetChild(i);
+            float angle = i * Mathf.PI * 2f / hardDropMagicWorldRoot.transform.childCount;
+            rune.localPosition = new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, 0f);
+        }
+    }
+
+    private void CreateHardDropMagicWorldVisual(GameObject ghost)
+    {
+        ClearHardDropMagicWorldVisual();
+        if (ghost == null) return;
+
+        SpriteRenderer reference = ghost.GetComponentInChildren<SpriteRenderer>(true);
+        int sortingLayerId = reference != null ? reference.sortingLayerID : 0;
+        int sortingOrder = reference != null ? reference.sortingOrder + 10 : 10;
+        int objectLayer = reference != null ? reference.gameObject.layer : ghost.layer;
+
+        hardDropMagicWorldRoot = new GameObject("Gumiho Hard Drop Magic Circle");
+        hardDropMagicWorldRoot.transform.SetParent(transform, false);
+        hardDropMagicWorldRoot.layer = objectLayer;
+        hardDropMagicGhost = ghost;
+
+        for (int i = 0; i < 12; i++)
+        {
+            Color color = i % 2 == 0
+                ? new Color(1f, 0.22f, 0.82f, 0.78f)
+                : new Color(0.45f, 0.18f, 1f, 0.78f);
+            GameObject rune = CreateWorldBar(
+                $"Landing Rune {i + 1}",
+                hardDropMagicWorldRoot.transform,
+                i % 3 == 0 ? new Vector2(0.18f, 0.18f) : new Vector2(0.11f, 0.11f),
+                Vector2.zero,
+                45f,
+                sortingLayerId,
+                sortingOrder,
+                objectLayer,
+                color);
+            rune.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        }
+    }
+
+    private GameObject CreateWorldBar(string name, Transform parent, Vector2 size, Vector2 localPosition, float rotation, int sortingLayerId, int sortingOrder, int objectLayer, Color color)
+    {
+        if (runtimeWhiteSprite == null)
+            runtimeWhiteSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f);
+
+        GameObject bar = new GameObject(name);
+        bar.transform.SetParent(parent, false);
+        bar.layer = objectLayer;
+        bar.transform.localPosition = new Vector3(localPosition.x, localPosition.y, 0f);
+        bar.transform.localRotation = Quaternion.Euler(0f, 0f, rotation);
+        bar.transform.localScale = new Vector3(size.x, size.y, 1f);
+        SpriteRenderer renderer = bar.AddComponent<SpriteRenderer>();
+        renderer.sprite = runtimeWhiteSprite;
+        renderer.color = color;
+        renderer.sortingLayerID = sortingLayerId;
+        renderer.sortingOrder = sortingOrder;
+        return bar;
+    }
+
+    private static bool TryGetSpriteBounds(GameObject root, out Bounds bounds)
+    {
+        bounds = default;
+        if (root == null) return false;
+
+        bool initialized = false;
+        foreach (SpriteRenderer renderer in root.GetComponentsInChildren<SpriteRenderer>(true))
+        {
+            if (!renderer.enabled) continue;
+            if (!initialized)
+            {
+                bounds = renderer.bounds;
+                initialized = true;
+            }
+            else
+            {
+                bounds.Encapsulate(renderer.bounds);
+            }
+        }
+        return initialized;
+    }
+
+    private void ClearReverseArrowWorldVisual()
+    {
+        if (reverseArrowWorldRoot != null) Destroy(reverseArrowWorldRoot);
+        reverseArrowWorldRoot = null;
+        reverseArrowVisualPiece = null;
+    }
+
+    private void ClearHardDropMagicWorldVisual()
+    {
+        if (hardDropMagicWorldRoot != null) Destroy(hardDropMagicWorldRoot);
+        hardDropMagicWorldRoot = null;
+        hardDropMagicGhost = null;
+    }
+
+    private void ClearGumihoWorldVisuals()
+    {
+        ClearReverseArrowWorldVisual();
+        ClearHardDropMagicWorldVisual();
+    }
+
+    private void RestoreTargetUiColors()
+    {
+        if (holdUiImage == null || nextUiImage == null) FindHoldUi();
+        RefreshHoldUi();
+        if (nextUiImage != null) nextUiImage.color = nextUiDefaultColor;
+    }
+
+    private void ApplyTargetEffect(MonsterEffect effect, Color effectColor, float pulse)
+    {
+        float strength = Mathf.Lerp(0.18f, 0.42f, pulse);
+
+        if (effect == MonsterEffect.RotationLock && !IsRotationLocked)
+            return;
+
+        if (effect == MonsterEffect.RandomNext)
+        {
+            if (playerSpawner != null)
+            {
+                for (int i = 0; i < playerSpawner.NextTetrominoes.Count; i++)
+                    HideTetromino(playerSpawner.NextTetrominoes[i]);
+            }
+            return;
+        }
+
+        if (effect == MonsterEffect.ReverseControls || effect == MonsterEffect.SwapHoldHardDrop)
+            return;
+
+        if (playerSpawner != null)
+            TintTetromino(playerSpawner.CurrentTetromino, effectColor, strength);
+    }
+
+    private void HideTetromino(GameObject tetromino)
+    {
+        if (tetromino == null) return;
+
+        foreach (SpriteRenderer renderer in tetromino.GetComponentsInChildren<SpriteRenderer>(true))
+        {
+            if (!effectRendererColors.ContainsKey(renderer))
+                effectRendererColors.Add(renderer, renderer.color);
+            Color hidden = renderer.color;
+            hidden.a = 0f;
+            renderer.color = hidden;
+        }
+    }
+
+    private void TintTetromino(GameObject tetromino, Color tint, float strength)
+    {
+        if (tetromino == null) return;
+
+        foreach (SpriteRenderer renderer in tetromino.GetComponentsInChildren<SpriteRenderer>(true))
+        {
+            if (!effectRendererColors.ContainsKey(renderer))
+                effectRendererColors.Add(renderer, renderer.color);
+            renderer.color = Color.Lerp(effectRendererColors[renderer], tint, strength);
+        }
+    }
+
+    private void RestoreEffectRendererColors()
+    {
+        foreach (KeyValuePair<SpriteRenderer, Color> pair in effectRendererColors)
+            if (pair.Key != null) pair.Key.color = pair.Value;
+        effectRendererColors.Clear();
     }
 
     private static MonsterEffect ToMonsterEffect(PlayerDebuff debuff)

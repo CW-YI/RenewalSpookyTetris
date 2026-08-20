@@ -20,6 +20,10 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
     private GameObject tempTetromino = null;
     #endregion
 
+    public GameObject CurrentTetromino => currentTetromino;
+    public GameObject HoldTetromino => holdTetromino;
+    public IReadOnlyList<GameObject> NextTetrominoes => nextTetrominoes;
+
     int[] tetrominoesArray = { 0, 1, 2, 3, 4, 5, 6 };
     private int currentIndex = 0;
     private int spawnCount;

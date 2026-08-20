@@ -37,6 +37,7 @@ public class Player1_TetrisBlock : TetrisBlock
 
     #region 고스트 피스
     private GameObject ghostPiece;
+    public GameObject GhostPiece => ghostPiece;
     #endregion
 
     #region 콤보 관련 변수들
