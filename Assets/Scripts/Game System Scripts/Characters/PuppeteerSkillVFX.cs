@@ -55,6 +55,7 @@ public class PuppeteerSkillVFX : MonoBehaviour
             onComplete?.Invoke();
             return;
         }
+        CharacterSkillCameraImpact.Play(player, ThreadRed, 1.1f);
         StartCoroutine(ActiveRoutine(player, character, blocks, sources, destinations, onComplete));
     }
 

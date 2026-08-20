@@ -59,6 +59,7 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
     public void PlayWitchDefense(int player, int blockedRows, int defenseBefore, Animator animator, GameObject defenseGaugeUi)
     {
         if (blockedRows <= 0) return;
+        CharacterSkillCameraImpact.Play(player, new Color(0.72f, 0.24f, 1f), 0.82f + blockedRows * 0.08f);
         TriggerCharacter(animator, new Color(0.72f, 0.24f, 1f));
         if (defenseGaugeUi != null) StartCoroutine(PulseDefenseGaugeUi(defenseGaugeUi.transform));
         StartCoroutine(WitchDefenseRoutine(player, blockedRows, defenseBefore));
@@ -72,6 +73,7 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
 
     public void PlayMummyWarning(int attacker, int target, int highestY, Animator animator, GameObject firstPreview, GameObject secondPreview)
     {
+        CharacterSkillCameraImpact.Play(attacker, new Color(1f, 0.54f, 0.18f), 1.05f);
         TriggerCharacter(animator, new Color(1f, 0.54f, 0.18f));
         Vector3 source = animator != null ? animator.transform.position : BoardCenter(attacker, 9f);
         StartCoroutine(MummyWarningRoutine(source, target, highestY, firstPreview, secondPreview));
@@ -108,6 +110,7 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
     public void PlayGhostReflect(int sourcePlayer, int rows, Animator animator)
     {
         if (rows <= 0) return;
+        CharacterSkillCameraImpact.Play(sourcePlayer, new Color(0.35f, 0.9f, 1f), 0.95f + Mathf.Min(rows, 5) * 0.08f);
         TriggerCharacter(animator, new Color(0.35f, 0.9f, 1f));
         StartCoroutine(GhostCourierRoutine(sourcePlayer, sourcePlayer == 1 ? 2 : 1, rows, false));
     }
