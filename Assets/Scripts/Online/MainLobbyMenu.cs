@@ -16,12 +16,12 @@ public sealed class MainLobbyMenu : MonoBehaviour
 
     public static MainLobbyMenu Instance { get; private set; }
 
-    private LobbyGameMatch lobby;
+    [SerializeField] private LobbyGameMatch lobby;
     private TMP_FontAsset font;
-    private GameObject mainPanel;
-    private GameObject onlinePanel;
-    private TextMeshProUGUI statusText;
-    private Button[] mainButtons;
+    [SerializeField] private GameObject mainPanel;
+    [SerializeField] private GameObject onlinePanel;
+    [SerializeField] private TextMeshProUGUI statusText;
+    [SerializeField] private Button[] mainButtons;
     private bool isStartingLocal;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -81,6 +81,7 @@ public sealed class MainLobbyMenu : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        if (lobby == null) lobby = FindAnyObjectByType<LobbyGameMatch>();
     }
 
     private void OnDestroy()
@@ -161,16 +162,33 @@ public sealed class MainLobbyMenu : MonoBehaviour
         cancel.onClick.AddListener(CloseOnlinePanel);
     }
 
-    private void OpenOnlinePanel()
+    public void OpenOnlinePanel()
     {
         statusText.text = string.Empty;
+        mainPanel.SetActive(false);
         onlinePanel.SetActive(true);
         onlinePanel.transform.SetAsLastSibling();
     }
 
-    private void CloseOnlinePanel()
+    public void CloseOnlinePanel()
     {
         onlinePanel.SetActive(false);
+        mainPanel.SetActive(true);
+    }
+
+    public void CreateOnlineRoom()
+    {
+        OpenLegacyFlow(lobby.CreateRoomButton);
+    }
+
+    public void EnterOnlineRoom()
+    {
+        OpenLegacyFlow(lobby.EnterRoomButton);
+    }
+
+    public void StartQuickMatch()
+    {
+        OpenLegacyFlow(lobby.RandomMatchButton);
     }
 
     private void OpenLegacyFlow(UnityEngine.Events.UnityAction action)
@@ -180,18 +198,18 @@ public sealed class MainLobbyMenu : MonoBehaviour
         action?.Invoke();
     }
 
-    private void OpenOptions()
+    public void OpenOptions()
     {
         mainPanel.SetActive(false);
         lobby.OptionButton();
     }
 
-    private void ShowBossComingSoon()
+    public void ShowBossComingSoon()
     {
         statusText.text = "BOSS MODE  •  COMING SOON";
     }
 
-    private void QuitGame()
+    public void QuitGame()
     {
         if (OnlineManager.Instance != null) lobby.QuitButton();
         else Application.Quit();
@@ -207,7 +225,7 @@ public sealed class MainLobbyMenu : MonoBehaviour
         isStartingLocal = false;
     }
 
-    private void StartLocalMode()
+    public void StartLocalMode()
     {
         if (isStartingLocal) return;
         if (OnlineManager.Instance == null)
