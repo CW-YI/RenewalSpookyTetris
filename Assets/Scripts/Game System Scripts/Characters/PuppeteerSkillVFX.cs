@@ -31,7 +31,19 @@ public class PuppeteerSkillVFX : MonoBehaviour
     {
         Shader shader = Shader.Find("Sprites/Default");
         if (shader != null) lineMaterial = new Material(shader) { name = "Puppeteer Thread (Runtime)" };
-        controllerBarSprite = Resources.Load<Sprite>("Puppeteer/PuppeteerControlBar");
+
+        // "마리오네트 막대" 텍스처는 여러 스프라이트로 슬라이스되어 있고(원본 아트 + 자잘한 부산물
+        // 조각들), 실제로 쓸 막대 그림은 그중 가장 큰 스프라이트이므로 면적 기준으로 골라낸다.
+        Sprite[] barSprites = Resources.LoadAll<Sprite>("Puppeteer/마리오네트 막대");
+        if (barSprites != null && barSprites.Length > 0)
+        {
+            controllerBarSprite = barSprites[0];
+            for (int i = 1; i < barSprites.Length; i++)
+            {
+                if (barSprites[i].rect.width * barSprites[i].rect.height > controllerBarSprite.rect.width * controllerBarSprite.rect.height)
+                    controllerBarSprite = barSprites[i];
+            }
+        }
     }
 
     private void OnDestroy()
@@ -48,14 +60,16 @@ public class PuppeteerSkillVFX : MonoBehaviour
         Transform[] blocks,
         Vector3[] sources,
         Vector3[] destinations,
-        System.Action onComplete = null)
+        System.Func<IEnumerator> onComplete = null,
+        System.Action onFinished = null)
     {
         if (blocks == null || sources == null || destinations == null || blocks.Length < 4)
         {
-            onComplete?.Invoke();
+            if (onComplete != null) StartCoroutine(onComplete());
+            onFinished?.Invoke();
             return;
         }
-        StartCoroutine(ActiveRoutine(player, character, blocks, sources, destinations, onComplete));
+        StartCoroutine(ActiveRoutine(player, character, blocks, sources, destinations, onComplete, onFinished));
     }
 
     public void PlayPassive(int player, int row, Animator character)
@@ -69,47 +83,38 @@ public class PuppeteerSkillVFX : MonoBehaviour
         Transform[] blocks,
         Vector3[] sources,
         Vector3[] destinations,
-        System.Action onComplete)
+        System.Func<IEnumerator> onComplete,
+        System.Action onFinished)
     {
         StartCoroutine(EmphasizeCharacter(character, 0.72f, true));
 
-        float boardLeft = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
-        float boardRight = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
-        float boardBottomEdge = player == 1 ? Player1_TetrisBlock.bottomHeight : Player2_TetrisBlock.bottomHeight;
-        float boardTopEdge = player == 1 ? Player1_TetrisBlock.height : Player2_TetrisBlock.height;
-        float boardHalfWidth = (boardRight - boardLeft) * 0.5f;
-
+        // 캐릭터 쪽에서 날아와 보드를 두 바퀴 도는 이전 연출은 액션과 무관하게 늘어지기만 해서,
+        // 이동 없이 그리드 위(anchor)에 곧바로 크게 팝인시켜 시선을 확 붙잡는 방식으로 바꿨다.
         Vector3 anchor = GetControlBarAnchor(player);
-        Vector3 boardCenter = new Vector3((boardLeft + boardRight) * 0.5f, (boardBottomEdge + boardTopEdge) * 0.5f, -1f);
-        Vector3 characterCenter = GetCharacterCenter(character);
-        SpriteRenderer controllerBar = CreateControllerBar(characterCenter);
+        Vector3 restScale = GetControllerBarRestScale();
+        SpriteRenderer controllerBar = CreateControllerBar(anchor);
         Vector3[] threadOrigins = GetControllerThreadOrigins(anchor);
-        float boardBottom = boardBottomEdge - 0.65f;
         List<BlockVisual> visuals = new List<BlockVisual>();
-        List<LineRenderer> captureThreads = new List<LineRenderer>();
-        List<LineRenderer> targetThreads = new List<LineRenderer>();
+        for (int i = 0; i < 4; i++) visuals.Add(CreateBlockVisual(blocks[i], sources[i], destinations[i]));
 
+        yield return PopControllerBarIn(controllerBar, restScale);
+
+        // 실은 막대가 실제로 나타난 뒤에 만든다. 미리 만들어두면 막대가 팝인하기 전에도
+        // 길이 0짜리 실이 anchor 자리에 점처럼 찍혀 보이는 문제가 있었다.
+        List<LineRenderer> captureThreads = new List<LineRenderer>();
         for (int i = 0; i < 4; i++)
         {
-            BlockVisual visual = CreateBlockVisual(blocks[i], sources[i], destinations[i]);
-            visuals.Add(visual);
-
-            LineRenderer capture = CreateThread("Capture Thread", ThreadRed, 0.085f);
+            // 빨간 실은 마리오네트 막대와 연결된 것만 존재해야 하므로, 잡고 있는 블록으로 이어지는
+            // Capture Thread만 만든다. 테트리스 블록(order 1)과 막대(order 900)보다 뒤에서 그려지도록
+            // sortingOrder를 낮게 준다.
+            LineRenderer capture = CreateThread("Capture Thread", ThreadRed, 0.11f, 0);
             SetCurvedThread(capture, threadOrigins[i], threadOrigins[i], 0f, i * 0.8f);
             captureThreads.Add(capture);
-
-            LineRenderer target = CreateThread("Target Thread", ThreadHot, 0.06f);
-            target.positionCount = 2;
-            target.SetPosition(0, new Vector3(destinations[i].x, boardBottom, -1f));
-            target.SetPosition(1, new Vector3(destinations[i].x, boardBottom, -1f));
-            targetThreads.Add(target);
         }
 
-        yield return FlyControllerBarToAnchor(controllerBar, characterCenter, boardCenter, anchor, boardHalfWidth);
-
-        // The threads snap onto the falling piece one after another.
+        // 실이 낚아채듯 짧게 조각에 달라붙는다 (예전보다 훨씬 짧게 스냅).
         float elapsed = 0f;
-        const float captureDuration = 0.4f;
+        const float captureDuration = 0.16f;
         while (elapsed < captureDuration)
         {
             elapsed += Time.deltaTime;
@@ -119,77 +124,14 @@ public class PuppeteerSkillVFX : MonoBehaviour
             yield return null;
         }
 
-        // The four cells break loose and drift together toward the middle of the grid,
-        // bobbing as if held by unseen strings, before they are sewn into place below.
-        Vector3[] floatAnchors = new Vector3[4];
-        for (int i = 0; i < 4; i++)
-        {
-            float spread = boardHalfWidth * 0.4f;
-            Vector2 offset = new Vector2(Mathf.Cos(i * Mathf.PI * 0.5f), Mathf.Sin(i * Mathf.PI * 0.5f)) * spread;
-            floatAnchors[i] = boardCenter + new Vector3(offset.x, offset.y * 0.5f, 0f);
-        }
-
-        elapsed = 0f;
-        const float convergeDuration = 0.4f;
-        while (elapsed < convergeDuration)
-        {
-            elapsed += Time.deltaTime;
-            float t = EaseOut(Mathf.Clamp01(elapsed / convergeDuration));
-            for (int i = 0; i < visuals.Count; i++)
-            {
-                if (visuals[i].ghost == null) continue;
-                Vector3 point = Vector3.Lerp(sources[i], floatAnchors[i], t);
-                visuals[i].ghost.transform.position = point;
-                visuals[i].ghost.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(elapsed * 20f + i) * 6f * (1f - t));
-                SetCurvedThread(captureThreads[i], threadOrigins[i], point, 1f, elapsed * 24f + i);
-            }
-            yield return null;
-        }
-
-        elapsed = 0f;
-        const float floatDuration = 1.3f;
-        while (elapsed < floatDuration)
-        {
-            elapsed += Time.deltaTime;
-            for (int i = 0; i < visuals.Count; i++)
-            {
-                if (visuals[i].ghost == null) continue;
-                float phase = i * 1.7f;
-                Vector3 bob = new Vector3(
-                    Mathf.Sin(elapsed * 2.4f + phase) * 0.22f,
-                    Mathf.Sin(elapsed * 3.1f + phase * 1.3f) * 0.18f,
-                    0f);
-                Vector3 point = floatAnchors[i] + bob;
-                visuals[i].ghost.transform.position = point;
-                visuals[i].ghost.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(elapsed * 2.6f + phase) * 9f);
-                SetCurvedThread(captureThreads[i], threadOrigins[i], point, 1f, elapsed * 12f + i);
-            }
-            yield return null;
-        }
-
-        // The empty cells call upward from the floor before the blocks move.
-        elapsed = 0f;
-        const float callUpwardDuration = 0.35f;
-        while (elapsed < callUpwardDuration)
-        {
-            elapsed += Time.deltaTime;
-            float t = EaseOut(Mathf.Clamp01(elapsed / callUpwardDuration));
-            for (int i = 0; i < targetThreads.Count; i++)
-            {
-                Vector3 floor = new Vector3(destinations[i].x, boardBottom, -1f);
-                SetCurvedThread(targetThreads[i], floor, Vector3.Lerp(floor, WithVfxZ(destinations[i]), t), t, elapsed * 18f + i);
-            }
-            yield return null;
-        }
-
-        // Sew the cells into the lowest empty spaces in order.
+        // 중간에 보드 중앙으로 모여 떠다니는 단계 없이, 원래 있던 자리에서 목표 칸으로 곧장 꽂는다.
         for (int i = 0; i < visuals.Count; i++)
         {
             BlockVisual visual = visuals[i];
             Vector3 start = visual.ghost != null ? visual.ghost.transform.position : visual.source;
-            Vector3 control = new Vector3((start.x + visual.destination.x) * 0.5f, Mathf.Max(start.y, visual.destination.y) + 2.2f, -1f);
+            Vector3 control = new Vector3((start.x + visual.destination.x) * 0.5f, Mathf.Max(start.y, visual.destination.y) + 1.6f, -1f);
             elapsed = 0f;
-            const float sewDuration = 0.45f;
+            const float sewDuration = 0.3f;
             while (elapsed < sewDuration)
             {
                 elapsed += Time.deltaTime;
@@ -201,30 +143,29 @@ public class PuppeteerSkillVFX : MonoBehaviour
                     float pulse = 1f + Mathf.Sin(t * Mathf.PI) * 0.18f;
                     visual.ghost.transform.localScale = Vector3.one * pulse;
                 }
-                SetCurvedThread(captureThreads[i], threadOrigins[i], point, 1f, elapsed * 31f + i);
+                // 블록을 꽂는 순간에는 실이 살랑거리며 물결치는 대신 팽팽한 직선에 가깝게 보이도록
+                // tension을 크게 낮춘다(구불거리는 굴곡이 적어짐).
+                SetCurvedThread(captureThreads[i], threadOrigins[i], point, 0.12f, elapsed * 31f + i);
                 yield return null;
             }
 
             RestoreBlock(visual);
             StartCoroutine(LandingPulse(visual.block));
-            CharacterSkillCameraImpact.Play(player, ThreadRed, 0.75f);
-            StartCoroutine(RowGlowPulse(Mathf.RoundToInt(visual.destination.y), boardLeft, boardRight));
+            // 카메라 흔들림/화면 플래시는 유지하되, 화면 테두리에 빨갛게 뜨는 보더 액센트는 끈다.
+            CharacterSkillCameraImpact.Play(player, ThreadRed, 0.75f, showBorder: false);
             if (visual.ghost != null) DestroyTracked(visual.ghost);
-            yield return new WaitForSeconds(0.18f);
+            yield return new WaitForSeconds(0.12f);
         }
 
-        // Resolve a completed row the moment the final sewn block becomes visible.
-        onComplete?.Invoke();
+        // Resolve a completed row the moment the final sewn block becomes visible, animating the
+        // cleared cells left-to-right just like a normal line clear instead of popping instantly.
+        if (onComplete != null) yield return StartCoroutine(onComplete());
 
-        // A final knot links all filled cells and tightens once.
-        Vector3[] orderedDestinations = (Vector3[])destinations.Clone();
-        System.Array.Sort(orderedDestinations, (a, b) => a.x.CompareTo(b.x));
-        LineRenderer knot = CreateThread("Closing Knot", ThreadHot, 0.11f);
-        knot.positionCount = orderedDestinations.Length;
-        for (int i = 0; i < orderedDestinations.Length; i++) knot.SetPosition(i, WithVfxZ(orderedDestinations[i]));
-        if (controllerBar != null) StartCoroutine(FadeControllerBar(controllerBar, 0.4f));
-        yield return FadeLines(0.4f, captureThreads, targetThreads, knot);
+        // 실이 완전히 사라진 뒤에야 막대가 투명해지기 시작하도록 순서대로 재생한다(동시에 재생하지 않음).
+        yield return FadeLines(0.4f, captureThreads, new List<LineRenderer>(), null);
+        if (controllerBar != null) yield return FadeControllerBar(controllerBar, 0.4f);
         for (int i = 0; i < visuals.Count; i++) RestoreBlock(visuals[i]);
+        onFinished?.Invoke();
     }
 
     private IEnumerator PassiveRoutine(int player, int row, Animator character)
@@ -428,119 +369,45 @@ public class PuppeteerSkillVFX : MonoBehaviour
         GameObject go = new GameObject("Puppeteer Control Bar");
         Track(go);
         go.transform.position = position;
+        go.transform.localScale = Vector3.zero;
         SpriteRenderer renderer = go.AddComponent<SpriteRenderer>();
         renderer.sprite = controllerBarSprite;
-        renderer.sortingOrder = 225;
+        // 다른 스킬 이펙트(최대 EffectSortingOrder+8=858)보다도 앞에 나오도록 항상 제일 앞 레이어로 그린다.
+        renderer.sortingOrder = 900;
         renderer.color = new Color(1f, 1f, 1f, 0f);
-
-        float desiredWidth = 7.4f;
-        float scale = desiredWidth / Mathf.Max(0.01f, controllerBarSprite.bounds.size.x);
-        go.transform.localScale = Vector3.one * scale * 0.72f;
         return renderer;
     }
 
-    private IEnumerator FlyControllerBarToAnchor(SpriteRenderer controllerBar, Vector3 spawnPoint, Vector3 boardCenter, Vector3 anchor, float boardHalfWidth)
+    private Vector3 GetControllerBarRestScale()
+    {
+        if (controllerBarSprite == null) return Vector3.one;
+        float scale = ControllerBarWidth / Mathf.Max(0.01f, controllerBarSprite.bounds.size.x) * RestScaleBoost;
+        return Vector3.one * scale;
+    }
+
+    // 이동 없이 그리드 위 자리에서 곧바로 등장한다. 목표 크기를 살짝 넘겼다가 안착하는
+    // 오버슈트(EaseOutBack)를 써서, 등장하는 그 순간 시선을 확 붙잡도록 만든다.
+    private IEnumerator PopControllerBarIn(SpriteRenderer controllerBar, Vector3 restScale)
     {
         if (controllerBar == null) yield break;
-        Vector3 finalScale = controllerBar.transform.localScale / 0.72f;
-        controllerBar.transform.position = spawnPoint;
-        controllerBar.transform.localScale = finalScale * 0.35f;
+        controllerBar.transform.localScale = Vector3.zero;
         controllerBar.color = new Color(1f, 1f, 1f, 0f);
 
-        // Pop in next to the character before setting off toward the board.
-        const float popDuration = 0.22f;
+        const float popDuration = 0.32f;
         float elapsed = 0f;
         while (elapsed < popDuration && controllerBar != null)
         {
             elapsed += Time.deltaTime;
-            float t = EaseOut(Mathf.Clamp01(elapsed / popDuration));
-            controllerBar.transform.localScale = Vector3.Lerp(finalScale * 0.35f, finalScale * 0.62f, t);
-            controllerBar.color = new Color(1f, 1f, 1f, t * 0.9f);
-            yield return null;
-        }
-        if (controllerBar == null) yield break;
-
-        // Spiral twice around the caster's own board before collapsing onto the anchor.
-        Vector3 startOffset = spawnPoint - boardCenter;
-        startOffset.z = 0f;
-        Vector3 anchorOffset = anchor - boardCenter;
-        anchorOffset.z = 0f;
-        float startAngle = Mathf.Atan2(startOffset.y, startOffset.x);
-        float anchorAngle = Mathf.Atan2(anchorOffset.y, anchorOffset.x);
-        float startRadius = Mathf.Max(startOffset.magnitude, 0.01f);
-        float anchorRadius = anchorOffset.magnitude;
-        float loopRadius = Mathf.Max(startRadius, boardHalfWidth + 2.2f);
-        float sweep = 4f * Mathf.PI + Mathf.DeltaAngle(startAngle * Mathf.Rad2Deg, anchorAngle * Mathf.Rad2Deg) * Mathf.Deg2Rad;
-
-        const float flightDuration = 1.5f;
-        elapsed = 0f;
-        while (elapsed < flightDuration && controllerBar != null)
-        {
-            elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / flightDuration);
-            float angle = startAngle + sweep * EaseInOut(t);
-            float radiusIn = Mathf.Lerp(startRadius, loopRadius, Mathf.Clamp01(t / 0.15f));
-            float radiusOut = Mathf.Clamp01((t - 0.15f) / 0.85f);
-            float radius = Mathf.Lerp(radiusIn, anchorRadius, radiusOut * radiusOut);
-            Vector3 point = boardCenter + new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius * 0.55f, 0f);
-            point.z = -1f;
-            controllerBar.transform.position = point;
-            controllerBar.transform.localScale = Vector3.Lerp(finalScale * 0.62f, finalScale, EaseOut(t));
-            controllerBar.color = new Color(1f, 1f, 1f, Mathf.Lerp(0.9f, 0.95f, t));
-            yield return null;
-        }
-        if (controllerBar == null) yield break;
-
-        // Settle exactly on the anchor with a small bounce.
-        const float settleDuration = 0.3f;
-        elapsed = 0f;
-        while (elapsed < settleDuration && controllerBar != null)
-        {
-            elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / settleDuration);
-            float bounce = 1f + Mathf.Sin(t * Mathf.PI) * 0.12f * (1f - t);
-            controllerBar.transform.position = anchor;
-            controllerBar.transform.localScale = finalScale * bounce;
-            controllerBar.color = new Color(1f, 1f, 1f, 1f);
+            float t = Mathf.Clamp01(elapsed / popDuration);
+            controllerBar.transform.localScale = restScale * EaseOutBack(t);
+            controllerBar.color = new Color(1f, 1f, 1f, Mathf.Clamp01(t * 1.8f));
             yield return null;
         }
         if (controllerBar != null)
         {
-            controllerBar.transform.position = anchor;
-            controllerBar.transform.localScale = finalScale;
-            controllerBar.color = new Color(1f, 1f, 1f, 1f);
+            controllerBar.transform.localScale = restScale;
+            controllerBar.color = Color.white;
         }
-    }
-
-    private IEnumerator RowGlowPulse(int row, float left, float right)
-    {
-        const float riseDuration = 0.08f;
-        const float fadeDuration = 0.27f;
-        Vector3 start = new Vector3(left - 0.6f, row + 0.15f, -1f);
-        Vector3 end = new Vector3(right + 0.6f, row + 0.15f, -1f);
-        LineRenderer glow = CreateThread("Row Glow", ThreadRed, 0.16f);
-        glow.positionCount = 2;
-        glow.SetPosition(0, start);
-        glow.SetPosition(1, end);
-        SetLineAlpha(glow, 0f);
-
-        float elapsed = 0f;
-        while (elapsed < riseDuration)
-        {
-            elapsed += Time.deltaTime;
-            SetLineAlpha(glow, Mathf.Clamp01(elapsed / riseDuration));
-            yield return null;
-        }
-
-        elapsed = 0f;
-        while (elapsed < fadeDuration)
-        {
-            elapsed += Time.deltaTime;
-            SetLineAlpha(glow, 1f - Mathf.Clamp01(elapsed / fadeDuration));
-            yield return null;
-        }
-
-        if (glow != null) DestroyTracked(glow.gameObject);
     }
 
     private IEnumerator FadeControllerBar(SpriteRenderer controllerBar, float duration)
@@ -560,7 +427,7 @@ public class PuppeteerSkillVFX : MonoBehaviour
         if (controllerBar != null) DestroyTracked(controllerBar.gameObject);
     }
 
-    private LineRenderer CreateThread(string objectName, Color color, float width)
+    private LineRenderer CreateThread(string objectName, Color color, float width, int sortingOrder = 240)
     {
         GameObject go = new GameObject(objectName);
         Track(go);
@@ -575,7 +442,7 @@ public class PuppeteerSkillVFX : MonoBehaviour
         line.widthMultiplier = width;
         line.startColor = color;
         line.endColor = color;
-        line.sortingOrder = 240;
+        line.sortingOrder = sortingOrder;
         if (lineMaterial != null) line.sharedMaterial = lineMaterial;
         return line;
     }
@@ -652,24 +519,25 @@ public class PuppeteerSkillVFX : MonoBehaviour
         float left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
         float right = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
         float top = player == 1 ? Player1_TetrisBlock.height : Player2_TetrisBlock.height;
-        return new Vector3((left + right) * 0.5f, top + 1f, -1f);
+        // 보드 위쪽(top+1)은 스킬 게이지 UI(Canvas)가 항상 스프라이트보다 앞에 그려져서 막대가
+        // 그 뒤로 가려 보였다. UI와 안 겹치도록 앵커를 보드 안쪽으로 내려서 그리드 위에 놓는다.
+        return new Vector3((left + right) * 0.5f, top - 2.5f, -1f);
     }
 
-    private static Vector3 GetCharacterCenter(Animator character)
-    {
-        if (character == null) return Vector3.zero;
-        SpriteRenderer[] renderers = character.GetComponentsInChildren<SpriteRenderer>(true);
-        return GetRendererCenter(renderers, character.transform.position);
-    }
+    // 막대 그림은 완만한 X자로 교차된 두 개의 나무 막대라, 실제 그림 상 네 끝(좌상/우상/우하/좌하)은
+    // 가로로 넓고 세로로는 상대적으로 좁게 퍼져 있다. 가운데에 몰려 보이지 않도록 실제 끝 쪽에
+    // 가깝게 위치시킨다.
+    private const float ThreadOriginHalfWidth = 3.4f;
+    private const float ThreadOriginHalfHeight = 1.35f;
 
-    private static Vector3[] GetControllerThreadOrigins(Vector3 anchor)
+    private Vector3[] GetControllerThreadOrigins(Vector3 anchor)
     {
         return new[]
         {
-            anchor + new Vector3(-2.8f, -0.25f, 0f),
-            anchor + new Vector3(-2.35f, -1.55f, 0f),
-            anchor + new Vector3(2.35f, -1.55f, 0f),
-            anchor + new Vector3(2.8f, -0.25f, 0f)
+            anchor + new Vector3(-ThreadOriginHalfWidth, ThreadOriginHalfHeight, 0f),
+            anchor + new Vector3(ThreadOriginHalfWidth, ThreadOriginHalfHeight, 0f),
+            anchor + new Vector3(ThreadOriginHalfWidth, -ThreadOriginHalfHeight, 0f),
+            anchor + new Vector3(-ThreadOriginHalfWidth, -ThreadOriginHalfHeight, 0f)
         };
     }
 
@@ -707,6 +575,20 @@ public class PuppeteerSkillVFX : MonoBehaviour
 
     private static float EaseOut(float t) => 1f - (1f - t) * (1f - t);
     private static float EaseInOut(float t) => t * t * (3f - 2f * t);
+
+    // 목표값을 살짝 지나쳤다가 되돌아오는 오버슈트 이징. 막대가 팝인할 때 "확 커지는" 임팩트를 준다.
+    private static float EaseOutBack(float t)
+    {
+        const float c1 = 1.70158f;
+        const float c3 = c1 + 1f;
+        float x = t - 1f;
+        return 1f + c3 * x * x * x + c1 * x * x;
+    }
+
+    // 막대가 anchor에 등장한 뒤 평소보다 눈에 띄게 크게 유지해서 스킬 발동 중임을 한눈에 보여준다.
+    private const float RestScaleBoost = 1.18f;
+
+    private const float ControllerBarWidth = 10f;
 
     private static Color TagColor(string tag)
     {

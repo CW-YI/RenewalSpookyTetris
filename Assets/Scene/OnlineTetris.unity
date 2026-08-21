@@ -5153,7 +5153,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   unremoveable_Block: {fileID: 4449029551633178325, guid: 8d127405f3a599d47ab7b458749c8036, type: 3}
-  warning_Block: {fileID: 4449029551633178325, guid: 73cda5b56b343df44b98a92884e094eb, type: 3}
   gameCharacter: {fileID: 1822916217}
   startGameMatch: {fileID: 819473716}
   animator_p1: {fileID: 470286806}
@@ -9040,6 +9039,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::OnlineManager
   autoStartLocalTestOnPlay: 1
+  localTestCharacter: 1
   sessionSyncPrefab:
     RawGuidValue: 9f8904049fa33dc41aba5b8c146653b5
   isReadyToStart: 0
@@ -11332,10 +11332,6 @@ MonoBehaviour:
   garbageBlockPrefab: {fileID: 4449029551633178325, guid: 4169ff9276eeec44ea4a16b8082405bf, type: 3}
   animator_p1: {fileID: 556782831}
   animator_p2: {fileID: 1218494705}
-  p1_defense_UI: {fileID: 996144457}
-  p1_defense_text: {fileID: 1817371254}
-  p2_defense_UI: {fileID: 529681705}
-  p2_defense_text: {fileID: 619094334}
 --- !u!114 &1907372754
 MonoBehaviour:
   m_ObjectHideFlags: 0

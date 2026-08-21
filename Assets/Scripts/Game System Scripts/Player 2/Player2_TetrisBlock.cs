@@ -289,12 +289,15 @@ public class Player2_TetrisBlock : TetrisBlock
         if (GroundCheck()) placementDelay_timer += Time.deltaTime;
     }
 
-    public void DeleteBlock(bool checkForLines = true)
+    // spawnNext=false로 호출하면 다음 조각을 그리드에 바로 스폰하지 않는다. 인형사 액티브처럼
+    // 연출이 진행되는 동안 새 조각이 끼어들지 않아야 하는 경우, 호출부에서 연출이 끝난 뒤
+    // 직접 spawner.NewTetromino()를 호출해야 한다.
+    public void DeleteBlock(bool checkForLines = true, bool spawnNext = true)
     {
         if (checkForLines) CheckForLines();
         Destroy(ghostPiece);
         this.enabled = false;
-        FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino();
+        if (spawnNext) FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino();
         tetrominoSpawner.usedHold = false;
         rowsDeleted = 0;
     }
@@ -426,7 +429,9 @@ public class Player2_TetrisBlock : TetrisBlock
         }
     }
 
-    public static void ResolvePuppeteerCompletedLinesImmediately()
+    // 인형사 액티브로 채운 줄도 일반 줄삭제와 동일하게 왼쪽->오른쪽으로 사라지는 연출을 타도록
+    // 즉시 파괴 대신 AnimateLineClearCell을 셀 단위로 순서대로 재생하는 코루틴으로 처리한다.
+    public static IEnumerator ResolvePuppeteerCompletedLinesAnimated()
     {
         rowsDeleted = 0;
         for (int row = bottomHeight; row < height;)
@@ -438,7 +443,7 @@ public class Player2_TetrisBlock : TetrisBlock
             }
 
             if (!OnlineManager.IsLocalTestMode)
-                OnlineManager.Instance?.Session?.RPC_TetrominoLineDeletedImmediate(2, row);
+                OnlineManager.Instance?.Session?.RPC_TetrominoLineDeleted(2, row);
             if (HasAllTetrominoColors(row)) OnSpecialColorLineCleared?.Invoke(row);
             OnDeleteLineFunctionCalled?.Invoke();
             numberOfLinesDeleted += 1;
@@ -446,8 +451,10 @@ public class Player2_TetrisBlock : TetrisBlock
             for (int x = leftMostXAxis; x <= width; x++)
             {
                 Transform block = grid_2[x, row];
-                grid_2[x, row] = null;
-                if (block != null) Destroy(block.gameObject);
+                if (block == null) continue;
+                yield return AnimateLineClearCell(block);
+                if (grid_2[x, row] == block) grid_2[x, row] = null;
+                Destroy(block.gameObject);
             }
 
             CollapseRowsAbove(row);

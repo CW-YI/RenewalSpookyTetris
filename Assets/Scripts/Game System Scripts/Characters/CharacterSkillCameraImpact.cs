@@ -27,11 +27,12 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
     private float direction;
     private float noiseSeed;
     private Color accent = Color.white;
+    private bool showBorder = true;
 
     private Image flash;
     private Image[] borders;
 
-    public static void Play(int player, Color color, float impactStrength = 1f)
+    public static void Play(int player, Color color, float impactStrength = 1f, bool showBorder = true)
     {
         Camera camera = Camera.main;
         if (camera == null)
@@ -43,7 +44,7 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
 
         CharacterSkillCameraImpact impact = camera.GetComponent<CharacterSkillCameraImpact>();
         if (impact == null) impact = camera.gameObject.AddComponent<CharacterSkillCameraImpact>();
-        impact.AddImpulse(player, color, impactStrength);
+        impact.AddImpulse(player, color, impactStrength, showBorder);
     }
 
     private void Awake()
@@ -52,7 +53,7 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
         CreateOverlay();
     }
 
-    private void AddImpulse(int player, Color color, float impactStrength)
+    private void AddImpulse(int player, Color color, float impactStrength, bool showBorder)
     {
         float incomingStrength = Mathf.Clamp(impactStrength, 0.35f, 1.5f);
         strength = elapsed < duration
@@ -63,6 +64,7 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
         direction = player == 1 ? -1f : 1f;
         noiseSeed = Random.Range(0f, 1000f);
         accent = color;
+        this.showBorder = showBorder;
         SetOverlayAlpha(0f);
     }
 
@@ -198,7 +200,7 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
 
         if (borders == null) return;
         Color borderColor = accent;
-        borderColor.a = amount * 0.78f;
+        borderColor.a = showBorder ? amount * 0.78f : 0f;
         for (int i = 0; i < borders.Length; i++)
             if (borders[i] != null) borders[i].color = borderColor;
     }

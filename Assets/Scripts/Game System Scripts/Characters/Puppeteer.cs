@@ -168,15 +168,17 @@ public class Puppeteer : MonoBehaviour
             if (count == 4)
             {
                 animator_p1.SetTrigger("Attack");
-                System.Action clearCompletedLines = Player1_TetrisBlock.ResolvePuppeteerCompletedLinesImmediately;
-                if (skillVfx != null) skillVfx.PlayActive(1, animator_p1, blocks, sourcePositions, destinationPositions, clearCompletedLines);
-                else clearCompletedLines();
+                System.Func<IEnumerator> clearCompletedLines = Player1_TetrisBlock.ResolvePuppeteerCompletedLinesAnimated;
+                // 스킬 연출이 끝나기 전에 다음 조각이 그리드에 미리 떨어지면 안 되므로, 연출이 진행
+                // 중일 때는 DeleteBlock에서 바로 스폰하지 않고 연출이 완전히 끝난 뒤에 스폰한다.
+                if (skillVfx != null) skillVfx.PlayActive(1, animator_p1, blocks, sourcePositions, destinationPositions, clearCompletedLines, () => spawner.NewTetromino());
+                else { StartCoroutine(clearCompletedLines()); spawner.NewTetromino(); }
                 spawner.NotifyLocked(
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
                 gameCharacter.ConsumeSkillGauge(1);
                 Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
-                tetrisBlock.DeleteBlock(false);
+                tetrisBlock.DeleteBlock(false, false);
                 Destroy(tetrisBlock.gameObject);
             }
         }
@@ -213,15 +215,17 @@ public class Puppeteer : MonoBehaviour
             if (count == 4)
             {
                 animator_p2.SetTrigger("Attack");
-                System.Action clearCompletedLines = Player2_TetrisBlock.ResolvePuppeteerCompletedLinesImmediately;
-                if (skillVfx != null) skillVfx.PlayActive(2, animator_p2, blocks, sourcePositions, destinationPositions, clearCompletedLines);
-                else clearCompletedLines();
+                System.Func<IEnumerator> clearCompletedLines = Player2_TetrisBlock.ResolvePuppeteerCompletedLinesAnimated;
+                // 스킬 연출이 끝나기 전에 다음 조각이 그리드에 미리 떨어지면 안 되므로, 연출이 진행
+                // 중일 때는 DeleteBlock에서 바로 스폰하지 않고 연출이 완전히 끝난 뒤에 스폰한다.
+                if (skillVfx != null) skillVfx.PlayActive(2, animator_p2, blocks, sourcePositions, destinationPositions, clearCompletedLines, () => spawner.NewTetromino());
+                else { StartCoroutine(clearCompletedLines()); spawner.NewTetromino(); }
                 spawner.NotifyLocked(
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
                 gameCharacter.ConsumeSkillGauge(2);
                 Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
-                tetrisBlock.DeleteBlock(false);
+                tetrisBlock.DeleteBlock(false, false);
                 Destroy(tetrisBlock.gameObject);
             }
         }
