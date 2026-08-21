@@ -70,33 +70,34 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
     public void DecorateMummyBlock(GameObject block, bool warningPreview)
     {
         if (block == null || mummyBandageBlock == null) return;
+
+        // Older versions added the mummy image as a child overlay. Replace the
+        // block's real renderer instead so the installed cell actually uses the
+        // mummy-block sprite from the prefab.
         Transform existingOverlay = block.transform.Find(MummyOverlayName);
         if (existingOverlay != null)
         {
-            // 이미 붕대가 감긴 칸이면(예: 프리뷰 -> 확정) 톤만 갱신한다.
-            SpriteRenderer existingRenderer = existingOverlay.GetComponent<SpriteRenderer>();
-            if (existingRenderer != null) existingRenderer.color = warningPreview ? new Color(1f, 0.64f, 0.48f, 0.88f) : Color.white;
-            return;
+            existingOverlay.gameObject.SetActive(false);
+            Destroy(existingOverlay.gameObject);
         }
 
-        GameObject overlay = new GameObject(MummyOverlayName, typeof(SpriteRenderer));
-        overlay.transform.SetParent(block.transform, false);
-        overlay.transform.localPosition = new Vector3(0f, 0f, -0.12f);
-        overlay.transform.localRotation = Quaternion.identity;
-
-        SpriteRenderer renderer = overlay.GetComponent<SpriteRenderer>();
-        renderer.sprite = mummyBandageBlock;
-        renderer.color = warningPreview ? new Color(1f, 0.64f, 0.48f, 0.88f) : Color.white;
-        SpriteRenderer source = block.GetComponentInChildren<SpriteRenderer>();
-        if (source != null && source != renderer)
+        SpriteRenderer renderer = block.GetComponent<SpriteRenderer>();
+        if (renderer == null)
         {
-            renderer.sortingLayerID = source.sortingLayerID;
-            renderer.sortingOrder = source.sortingOrder + 12;
+            SpriteRenderer[] children = block.GetComponentsInChildren<SpriteRenderer>(true);
+            for (int i = 0; i < children.Length; i++)
+            {
+                if (children[i].transform.name == MummyOverlayName) continue;
+                renderer = children[i];
+                break;
+            }
         }
-        else renderer.sortingOrder = EffectSortingOrder;
+        if (renderer == null) return;
 
-        float size = Mathf.Max(0.01f, mummyBandageBlock.bounds.size.y);
-        overlay.transform.localScale = Vector3.one * (1.08f / size);
+        renderer.sprite = mummyBandageBlock;
+        renderer.color = warningPreview
+            ? new Color(1f, 0.64f, 0.48f, 0.88f)
+            : Color.white;
     }
 
     private static readonly Color GhostColor = new Color(0.55f, 0.95f, 1f);

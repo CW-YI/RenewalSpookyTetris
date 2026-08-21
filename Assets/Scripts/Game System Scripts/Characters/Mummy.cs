@@ -298,7 +298,11 @@ public class Mummy : MonoBehaviour
 
     private IEnumerator MummyCaptureRoutine(int attacker, int target)
     {
+        // Local test drives both boards in this process. Treating Player2 as a remote
+        // board here makes us look for RemoteMirrorTransform, which is never created
+        // in GameMode.Single, so the skill consumes its gauge and then exits.
         bool ownTarget = LocalTwoPlayerMode.IsActive
+            || OnlineManager.IsLocalTestMode
             || (target == 1 ? OnlineManager.Instance.IsMasterClient : !OnlineManager.Instance.IsMasterClient);
         Animator attackerAnimator = attacker == 1 ? animator_p1 : animator_p2;
 
@@ -308,37 +312,57 @@ public class Mummy : MonoBehaviour
         Player2_TetrominoSpawner spawner2 = null;
         Player2_TetrisBlock lockedBlock2 = null;
 
-        if (target == 1)
+        // A piece can be disabled for one frame while it locks and the next one is
+        // promoted from the preview queue. Give that hand-off a short grace period
+        // instead of silently losing an already-paid skill activation.
+        const float acquireTimeout = 0.5f;
+        float acquireElapsed = 0f;
+        while (pieceRoot == null && acquireElapsed < acquireTimeout)
         {
-            spawner1 = FindAnyObjectByType<Player1_TetrominoSpawner>();
-            if (spawner1 != null)
+            if (target == 1)
             {
-                if (ownTarget)
+                if (spawner1 == null) spawner1 = FindAnyObjectByType<Player1_TetrominoSpawner>();
+                if (spawner1 != null)
                 {
-                    lockedBlock1 = spawner1.CurrentActiveBlock;
-                    // 통제권을 즉시 빼앗아 얼린다 — 연출이 끝날 때까지 자연 낙하/입력으로
-                    // 원래 자리에 먼저 고정되어 버리는 것을 막는다(이후 잡는 조각과 겹쳐 보이던 버그의 원인).
-                    if (lockedBlock1 != null) lockedBlock1.enabled = false;
-                    pieceRoot = lockedBlock1 != null ? lockedBlock1.transform : null;
+                    if (ownTarget)
+                    {
+                        lockedBlock1 = spawner1.CurrentActiveBlock;
+                        pieceRoot = lockedBlock1 != null ? lockedBlock1.transform : null;
+                    }
+                    else pieceRoot = spawner1.RemoteMirrorTransform;
                 }
-                else pieceRoot = spawner1.RemoteMirrorTransform;
             }
+            else
+            {
+                if (spawner2 == null) spawner2 = FindAnyObjectByType<Player2_TetrominoSpawner>();
+                if (spawner2 != null)
+                {
+                    if (ownTarget)
+                    {
+                        lockedBlock2 = spawner2.CurrentActiveBlock;
+                        pieceRoot = lockedBlock2 != null ? lockedBlock2.transform : null;
+                    }
+                    else pieceRoot = spawner2.RemoteMirrorTransform;
+                }
+            }
+
+            if (pieceRoot != null) break;
+            acquireElapsed += Time.deltaTime;
+            yield return null;
         }
-        else
+
+        if (pieceRoot == null)
         {
-            spawner2 = FindAnyObjectByType<Player2_TetrominoSpawner>();
-            if (spawner2 != null)
-            {
-                if (ownTarget)
-                {
-                    lockedBlock2 = spawner2.CurrentActiveBlock;
-                    if (lockedBlock2 != null) lockedBlock2.enabled = false;
-                    pieceRoot = lockedBlock2 != null ? lockedBlock2.transform : null;
-                }
-                else pieceRoot = spawner2.RemoteMirrorTransform;
-            }
+            Debug.LogWarning($"[Mummy] Active skill could not find Player{target}'s active piece.");
+            yield break;
         }
-        if (pieceRoot == null) yield break;
+
+        // Stop movement only after a valid target has actually been acquired.
+        if (ownTarget)
+        {
+            if (lockedBlock1 != null) lockedBlock1.enabled = false;
+            if (lockedBlock2 != null) lockedBlock2.enabled = false;
+        }
 
         yield return Presentation?.PlayMummyCapture(attacker, target, pieceRoot, attackerAnimator);
 
@@ -568,7 +592,6 @@ public class Mummy : MonoBehaviour
     private GameObject SpawnMummyBlock(Vector3 position)
     {
         GameObject block = Instantiate(unremoveable_Block, position, Quaternion.identity);
-        Presentation?.DecorateMummyBlock(block, false);
         spawnedSkillBlocks.Add(block);
         Vector3 targetScale = block.transform.localScale;
         block.transform.localScale = Vector3.zero;
