@@ -113,8 +113,9 @@ public class PuppeteerSkillVFX : MonoBehaviour
         float boardTopEdge = player == 1 ? Player1_TetrisBlock.height : Player2_TetrisBlock.height;
         Vector3 boardCenter = new Vector3((boardLeft + boardRight) * 0.5f, (boardBottomEdge + boardTopEdge) * 0.5f, -1f);
 
-        // 화면 한가운데(자기 보드 중앙)에서 아주 크게 등장해 "스킬 발동!"을 확실히 각인시킨 다음,
-        // 그리드 위 작업 위치(anchor)로 빠르게 축소 이동한다.
+        // 위쪽에서 실 두 가닥에 매달려 있다가 한쪽이 끊어져 기울고, 마저 끊어지며 반대로
+        // 기울어 그리드 중간까지 떨어져 내려온다. 그런 다음 그리드 위 작업 위치(anchor)로
+        // 빠르게 축소 이동한다.
         Vector3 anchor = GetControlBarAnchor(player);
         Vector3 restScale = GetControllerBarRestScale();
         SpriteRenderer controllerBar = CreateControllerBar(boardCenter);
@@ -132,7 +133,7 @@ public class PuppeteerSkillVFX : MonoBehaviour
 
         Vector3[] CurrentThreadOrigins() => GetThreadOriginPositions(threadAnchors, anchor);
 
-        yield return IntroControllerBar(controllerBar, boardCenter, restScale, anchor);
+        yield return IntroControllerBar(controllerBar, boardCenter, restScale, anchor, boardTopEdge);
 
         // 정적으로 멈춰있지 않도록, 막대가 자리를 잡은 뒤부터는 은은하게 둥둥 떠다니는 부유 효과를 준다.
         Coroutine bobRoutine = StartCoroutine(BobControllerBar(controllerBar, anchor));
@@ -144,12 +145,11 @@ public class PuppeteerSkillVFX : MonoBehaviour
         for (int i = 0; i < 4; i++)
         {
             // 빨간 실은 마리오네트 막대와 연결된 것만 존재해야 하므로, 잡고 있는 블록으로 이어지는
-            // Capture Thread만 만든다. 테트리스 블록은 별도 카메라(No Post Cam)가 그리는 다른
-            // 레이어라 sortingOrder 비교 대상이 아니고, 항상 실보다 위에 그려진다. 실은 막대(order
-            // 900)보다는 뒤에, 그리드 배경/테두리(order -1, 0)와는 겹치는 order로 묶이지 않도록
-            // 살짝 위(5)로 준다 — 안 그러면 같은 order로 묶여서 그리드 테두리와 그려지는 순서가
-            // 흔들리다 실이 부분적으로 가려/비쳐 보이는 문제가 있었다.
-            LineRenderer capture = CreateThread("Capture Thread", ThreadRed, 0.11f, 5);
+            // Capture Thread만 만든다. 테트리스 블록도 실과 같은 "No Post Processing" 레이어에서
+            // 그려지므로(같은 카메라 패스) sortingOrder로 직접 비교된다 - 블록 프리팹의 sortingOrder
+            // 가 1이라, 실은 그보다 확실히 낮게(-1) 줘서 블록 뒤로 지나가게 하고, 막대(order 900)
+            // 보다는 계속 뒤에 있게 한다.
+            LineRenderer capture = CreateThread("Capture Thread", ThreadRed, 0.11f, -1);
             SetCurvedThread(capture, threadOrigins[i], threadOrigins[i], 0f, i * 0.8f);
             captureThreads.Add(capture);
             batch.Add(capture.gameObject);
@@ -413,6 +413,11 @@ public class PuppeteerSkillVFX : MonoBehaviour
         result.ghost = new GameObject("Puppeteer Block Fragment");
         Track(result.ghost);
         result.ghost.transform.position = result.source;
+        // 실(Capture Thread)도 "No Post Processing" 레이어의 별도 카메라 패스로 그려지므로, 조각도
+        // 같은 레이어에 있어야 sortingOrder 비교가 실제로 적용된다. 레이어가 다르면(Default에 남으면)
+        // 카메라 패스 자체가 나중이라 sortingOrder와 상관없이 실이 조각 앞으로 그려져 버린다.
+        int noPostLayer = LayerMask.NameToLayer("No Post Processing");
+        if (noPostLayer >= 0) result.ghost.layer = noPostLayer;
         if (sourceRenderer != null)
         {
             SpriteRenderer ghostRenderer = result.ghost.AddComponent<SpriteRenderer>();
@@ -489,6 +494,22 @@ public class PuppeteerSkillVFX : MonoBehaviour
         return Vector3.one * scale;
     }
 
+    // 주어진 스케일에서 막대의 중심~좌우 끝까지 거리(피벗 회전에 쓰는 팔 길이)를 계산한다.
+    private float GetControllerBarHalfWidth(Vector3 scale)
+    {
+        SpriteRenderer prefabRenderer = controllerBarPrefab != null ? controllerBarPrefab.GetComponent<SpriteRenderer>() : null;
+        float spriteWidth = prefabRenderer != null && prefabRenderer.sprite != null ? prefabRenderer.sprite.bounds.size.x : ControllerBarWidth;
+        return spriteWidth * scale.x * 0.5f;
+    }
+
+    // 메인 카메라(직교) 기준 화면 맨 위 경계의 월드 Y 좌표. 카메라를 못 찾으면 fallback을 쓴다.
+    private static float GetScreenTopWorldY(float fallback)
+    {
+        Camera camera = Camera.main;
+        if (camera == null || !camera.orthographic) return fallback;
+        return camera.transform.position.y + camera.orthographicSize;
+    }
+
     // 프리팹 자식으로 미리 배치해 둔 4개의 "ThreadAnchor_*" 오브젝트를 그대로 가져온다.
     // 위치는 에디터에서 직접 눈으로 보면서 배치/조정하면 되고, 자식이라 막대의 회전/크기 변화를
     // 자동으로 따라간다.
@@ -509,36 +530,68 @@ public class PuppeteerSkillVFX : MonoBehaviour
         return positions;
     }
 
-    // 이동 없이 그리드 위 자리에서 곧바로 등장한다. 목표 크기를 살짝 넘겼다가 안착하는
-    // 오버슈트(EaseOutBack)를 써서, 등장하는 그 순간 시선을 확 붙잡도록 만든다.
-    private const float HeroScaleMultiplier = 2.3f;
+    // 목표 크기(HeroScaleMultiplier배)로 위쪽에서 떨어져 내려온다.
+    private const float HeroScaleMultiplier = 1.9f;
     private const float HeroHoldDuration = 0.16f;
     private const float HeroToAnchorDuration = 0.32f;
 
-    // 보드 중앙에서 아주 크게(HeroScaleMultiplier배) 팝인해 스킬 발동을 확실히 각인시킨 뒤,
-    // 잠깐 보여주고 그리드 위 작업 위치(anchor)로 빠르게 축소 이동한다.
-    private IEnumerator IntroControllerBar(SpriteRenderer controllerBar, Vector3 heroPosition, Vector3 restScale, Vector3 anchor)
+    // 실이 양쪽에서 막대를 붙잡고 있다고 가정한다. 화면 밖에서 바로 회전으로 떨어지기 시작한다 -
+    // 왼쪽 끝을 pivot 삼아 한 번 크게 기울고(오른쪽이 아래로 처짐), 오른쪽 끝을 pivot 삼아 반대
+    // 방향으로 그보다 더 크게 돌아간다(이번엔 왼쪽이 아래로 처지며 계속 떨어진다). 두 회전 모두
+    // 같은 방향으로 계속 돌면 회전 중간에 다시 위로 들리므로, 두 번째는 방향을 반대로 뒤집어야
+    // 계속 아래로 떨어지는 것처럼 보인다. 위치를 따로 보간하지 않고 pivot을 중심으로 한 호(arc)를
+    // 그대로 따라가게 해서, 흔들리는 느낌 없이 "툭, 크게 툭" 두 번만 꺾인다. 수평(0도)으로 맞추는
+    // 건 이 두 회전이 끝나고 그리드 위 자리로 옮겨가는 동안에만 한다 - 그리드 위에 있을 때 비로소
+    // 자세를 바로잡는다.
+    private const float OffScreenBuffer = 2f;
+    private const float FirstPivotTiltDegrees = 40f;
+    private const float SecondPivotTiltDegrees = 30f;
+    private const float SettleDuration = 0.2f;
+
+    // 화면 밖 높은 곳에서 회전 없이 바로 왼쪽 끝을 축으로 크게 기울며 떨어지기 시작하고, 곧이어
+    // 오른쪽 끝을 축으로 그보다 훨씬 더 크게 돌아간다. 그리드 위로 옮겨가면서 비로소 수평(0도)으로
+    // 자세를 바로잡고, 잠깐 크게 보여준 뒤 그리드 위 작업 위치(anchor)로 축소 이동한다.
+    private IEnumerator IntroControllerBar(SpriteRenderer controllerBar, Vector3 heroPosition, Vector3 restScale, Vector3 anchor, float boardTopEdge)
     {
         if (controllerBar == null) yield break;
         Vector3 heroScale = restScale * HeroScaleMultiplier;
+        float halfWidth = GetControllerBarHalfWidth(heroScale);
 
-        controllerBar.transform.position = heroPosition;
-        controllerBar.transform.localScale = Vector3.zero;
+        // 화면 맨 위 경계보다 더 위, 완전히 화면 밖에서 회전 없이 곧바로 시작한다.
+        float screenTopY = GetScreenTopWorldY(boardTopEdge);
+        Vector3 startPosition = new Vector3(heroPosition.x, screenTopY + OffScreenBuffer, heroPosition.z);
+
+        controllerBar.transform.position = startPosition;
+        controllerBar.transform.localScale = heroScale;
+        controllerBar.transform.rotation = Quaternion.identity;
         controllerBar.color = new Color(1f, 1f, 1f, 0f);
 
-        const float popDuration = 0.34f;
+        // 1번째 툭: 오른쪽 실이 끊어져, 아직 붙어있는 왼쪽 끝을 축으로 크게 기울며 떨어지기 시작한다.
+        Vector3 leftPivot = startPosition - Vector3.right * halfWidth;
+        yield return PivotSnap(controllerBar, leftPivot, 0f, -FirstPivotTiltDegrees, fadeIn: true);
+        if (controllerBar == null) yield break;
+
+        // 2번째 툭: 마저 끊어져, 이번엔 오른쪽 끝을 축으로 반대 방향으로 훨씬 더 많이 돌아간다.
+        // (같은 방향으로 더 돌리면 회전 중간에 오히려 위로 들리므로 방향을 반대로 뒤집는다.)
+        Vector3 rightPivot = controllerBar.transform.position + controllerBar.transform.rotation * (Vector3.right * halfWidth);
+        yield return PivotSnap(controllerBar, rightPivot, -FirstPivotTiltDegrees, SecondPivotTiltDegrees, fadeIn: false);
+        if (controllerBar == null) yield break;
+
+        // 그리드 위 자리로 옮겨가면서, 그리드 위에 있을 때 비로소 수평(0도)으로 자세를 바로잡는다.
+        Vector3 settleStartPosition = controllerBar.transform.position;
+        Quaternion settleStartRotation = controllerBar.transform.rotation;
         float elapsed = 0f;
-        while (elapsed < popDuration && controllerBar != null)
+        while (elapsed < SettleDuration && controllerBar != null)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / popDuration);
-            controllerBar.transform.localScale = heroScale * EaseOutBack(t);
-            controllerBar.color = new Color(1f, 1f, 1f, Mathf.Clamp01(t * 1.8f));
+            float t = EaseOut(Mathf.Clamp01(elapsed / SettleDuration));
+            controllerBar.transform.position = Vector3.Lerp(settleStartPosition, heroPosition, t);
+            controllerBar.transform.rotation = Quaternion.Slerp(settleStartRotation, Quaternion.identity, t);
             yield return null;
         }
         if (controllerBar == null) yield break;
-        controllerBar.transform.localScale = heroScale;
-        controllerBar.color = Color.white;
+        controllerBar.transform.position = heroPosition;
+        controllerBar.transform.rotation = Quaternion.identity;
 
         // 크게 보여준 채로 잠깐 정지해서 임팩트를 각인시킨다.
         yield return new WaitForSeconds(HeroHoldDuration);
@@ -558,6 +611,34 @@ public class PuppeteerSkillVFX : MonoBehaviour
             controllerBar.transform.position = anchor;
             controllerBar.transform.localScale = restScale;
         }
+    }
+
+    private const float PivotSnapDuration = 0.24f;
+
+    // 막대를 pivot 지점을 중심으로 fromAngle에서 toAngle까지 회전시킨다. 위치는 별도로 보간하지
+    // 않고 pivot 주위의 호를 그대로 따라가므로, 회전과 이동이 항상 물리적으로 일치해 흔들리는
+    // 느낌 없이 "툭" 하고 한 번에 꺾이는 스냅으로 보인다.
+    private IEnumerator PivotSnap(SpriteRenderer controllerBar, Vector3 pivot, float fromAngle, float toAngle, bool fadeIn)
+    {
+        if (controllerBar == null) yield break;
+        Vector3 worldOffsetAtStart = controllerBar.transform.position - pivot;
+        float elapsed = 0f;
+        while (elapsed < PivotSnapDuration && controllerBar != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = EaseOut(Mathf.Clamp01(elapsed / PivotSnapDuration));
+            float angle = Mathf.Lerp(fromAngle, toAngle, t);
+            Quaternion deltaRotation = Quaternion.Euler(0f, 0f, angle - fromAngle);
+            controllerBar.transform.position = pivot + deltaRotation * worldOffsetAtStart;
+            controllerBar.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+            if (fadeIn) controllerBar.color = new Color(1f, 1f, 1f, Mathf.Clamp01(t * 2.5f));
+            yield return null;
+        }
+        if (controllerBar == null) yield break;
+        Quaternion finalRotation = Quaternion.Euler(0f, 0f, toAngle - fromAngle);
+        controllerBar.transform.position = pivot + finalRotation * worldOffsetAtStart;
+        controllerBar.transform.rotation = Quaternion.Euler(0f, 0f, toAngle);
+        if (fadeIn) controllerBar.color = Color.white;
     }
 
     private const float BobAmplitude = 0.16f;
