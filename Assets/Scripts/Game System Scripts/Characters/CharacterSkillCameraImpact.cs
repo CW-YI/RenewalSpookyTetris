@@ -28,11 +28,12 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
     private float noiseSeed;
     private Color accent = Color.white;
     private bool showBorder = true;
+    private bool showFlash = true;
 
     private Image flash;
     private Image[] borders;
 
-    public static void Play(int player, Color color, float impactStrength = 1f, bool showBorder = true)
+    public static void Play(int player, Color color, float impactStrength = 1f, bool showBorder = true, bool showFlash = true)
     {
         Camera camera = Camera.main;
         if (camera == null)
@@ -44,7 +45,7 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
 
         CharacterSkillCameraImpact impact = camera.GetComponent<CharacterSkillCameraImpact>();
         if (impact == null) impact = camera.gameObject.AddComponent<CharacterSkillCameraImpact>();
-        impact.AddImpulse(player, color, impactStrength, showBorder);
+        impact.AddImpulse(player, color, impactStrength, showBorder, showFlash);
     }
 
     private void Awake()
@@ -53,7 +54,7 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
         CreateOverlay();
     }
 
-    private void AddImpulse(int player, Color color, float impactStrength, bool showBorder)
+    private void AddImpulse(int player, Color color, float impactStrength, bool showBorder, bool showFlash)
     {
         float incomingStrength = Mathf.Clamp(impactStrength, 0.35f, 1.5f);
         strength = elapsed < duration
@@ -65,6 +66,7 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
         noiseSeed = Random.Range(0f, 1000f);
         accent = color;
         this.showBorder = showBorder;
+        this.showFlash = showFlash;
         SetOverlayAlpha(0f);
     }
 
@@ -195,7 +197,7 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
     {
         if (flash == null) return;
         Color flashColor = Color.Lerp(accent, Color.white, 0.42f);
-        flashColor.a = amount * 0.14f;
+        flashColor.a = showFlash ? amount * 0.14f : 0f;
         flash.color = flashColor;
 
         if (borders == null) return;

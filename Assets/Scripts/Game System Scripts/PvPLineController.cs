@@ -19,6 +19,11 @@ public class PvPLineController : MonoBehaviour
     private int maxNumberOfRowsAtOnce = 7;
     private int max = 17;
 
+    public float TrashGaugeValueForRows(int rows)
+    {
+        return Mathf.Clamp01((float)rows / max);
+    }
+
     #region 이벤트 함수
     public delegate void GarbageLinesAddedToPlayer1(int numberOfLines);
     public static event GarbageLinesAddedToPlayer1 OnGarbageLinesAddedToPlayer1;

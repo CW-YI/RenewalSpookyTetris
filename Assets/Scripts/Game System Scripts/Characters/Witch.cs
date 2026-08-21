@@ -20,7 +20,13 @@ public class Witch : MonoBehaviour
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
-    private CharacterSkillPresentation Presentation => CharacterSkillPresentation.GetOrCreate(gameCharacter);
+    private WitchSkillVFX skillVfx;
+
+    private void Awake()
+    {
+        skillVfx = GetComponent<WitchSkillVFX>();
+        if (skillVfx == null) skillVfx = gameObject.AddComponent<WitchSkillVFX>();
+    }
 
     void Start()
     {
@@ -252,7 +258,8 @@ public class Witch : MonoBehaviour
     {
         Animator animator = player == 1 ? animator_p1 : animator_p2;
         UnityEngine.UI.Slider trashGauge = player == 1 ? pvpLineController.P1_trash_gauge : pvpLineController.P2_trash_gauge;
-        Presentation?.PlayWitchActiveSweep(player, blockedRows, animator, trashGauge);
+        float startingGaugeValue = pvpLineController.TrashGaugeValueForRows(blockedRows);
+        skillVfx?.PlayActive(player, blockedRows, animator, trashGauge, startingGaugeValue);
     }
 
     void UseActive(int requestedPlayer = 0)

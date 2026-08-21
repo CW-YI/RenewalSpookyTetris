@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Image-only presentation layer for Witch, Mummy, and Ghost skills.
+/// Image-only presentation layer for Mummy and Ghost skills.
 /// Thread/line effects intentionally remain exclusive to PuppeteerSkillVFX.
 /// </summary>
 public sealed class CharacterSkillPresentation : MonoBehaviour
@@ -13,7 +13,6 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
     private const string MummyOverlayName = "MummyBandageOverlay";
 
     [Header("Replaceable Resources sprites")]
-    [SerializeField] private Sprite witchBroom;
     [SerializeField] private Sprite mummyBandageBlock;
     [SerializeField] private Sprite ghostCourier;
 
@@ -34,7 +33,6 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
 
     private void Awake()
     {
-        if (witchBroom == null) witchBroom = Resources.Load<Sprite>("SkillVFX/Witch/WitchBroom");
         if (mummyBandageBlock == null) mummyBandageBlock = Resources.Load<Sprite>("SkillVFX/Mummy/MummyBandageBlock");
         if (ghostCourier == null) ghostCourier = Resources.Load<Sprite>("SkillVFX/Ghost/GhostCourier");
         CreateGlowSprite();
@@ -47,15 +45,6 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
         liveEffects.Clear();
         if (glowSprite != null) Destroy(glowSprite);
         if (glowTexture != null) Destroy(glowTexture);
-    }
-
-    private static readonly Color WitchColor = new Color(0.72f, 0.24f, 1f);
-
-    public void PlayWitchActiveSweep(int player, int blockedRows, Animator animator, Slider trashGauge)
-    {
-        if (blockedRows <= 0) return;
-        TriggerCharacter(animator, WitchColor);
-        StartCoroutine(WitchActiveSweepRoutine(player, trashGauge));
     }
 
     private static readonly Color MummyColor = new Color(1f, 0.68f, 0.22f);
@@ -172,108 +161,6 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
         if (character != null) character.localScale = originalScale;
         Release(glow);
         emphasisCoroutines.Remove(character);
-    }
-
-    private IEnumerator WitchActiveSweepRoutine(int player, Slider trashGauge)
-    {
-        int opponent = player == 1 ? 2 : 1;
-        float opponentLeft = opponent == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
-        float opponentRight = opponent == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
-        Vector3 ownCenter = BoardCenter(player, 9f);
-        Vector3 offscreenStart = new Vector3(player == 1 ? opponentRight + 9f : opponentLeft - 9f, ownCenter.y, ownCenter.z);
-
-        GameObject broom = CreateSprite("WitchBroomSweep", witchBroom, offscreenStart, 4.4f, EffectSortingOrder + 4, Color.white);
-        if (broom != null) broom.transform.rotation = Quaternion.Euler(0f, 0f, player == 1 ? 25f : -25f);
-
-        // 1) 상대 쪽 화면 밖에서 본인 그리드 근처까지 날아온다.
-        float elapsed = 0f;
-        const float approachDuration = 1.1f;
-        while (elapsed < approachDuration && broom != null)
-        {
-            elapsed += Time.deltaTime;
-            float t = EaseInOut(Mathf.Clamp01(elapsed / approachDuration));
-            Vector3 control = Vector3.Lerp(offscreenStart, ownCenter, 0.5f) + Vector3.up * 3.2f;
-            broom.transform.position = Bezier(offscreenStart, control, ownCenter, t);
-            broom.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(player == 1 ? 25f : -25f, 0f, t));
-            yield return null;
-        }
-        if (broom == null) yield break;
-
-        // 2) 본인 그리드를 축으로 한두 바퀴 돈다.
-        float loopRadius = (player == 1 ? Player1_TetrisBlock.width - Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.width - Player2_TetrisBlock.leftMostXAxis) * 0.5f + 3.2f;
-        float startAngle = Mathf.Atan2((broom.transform.position - ownCenter).y, (broom.transform.position - ownCenter).x);
-        float sweepAngle = player == 1 ? Mathf.PI * 3.4f : -Mathf.PI * 3.4f;
-        elapsed = 0f;
-        const float loopDuration = 1.7f;
-        while (elapsed < loopDuration && broom != null)
-        {
-            elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / loopDuration);
-            float angle = startAngle + sweepAngle * EaseInOut(t);
-            Vector3 point = ownCenter + new Vector3(Mathf.Cos(angle) * loopRadius, Mathf.Sin(angle) * loopRadius * 0.62f, 0f);
-            broom.transform.position = point;
-            broom.transform.rotation = Quaternion.Euler(0f, 0f, angle * Mathf.Rad2Deg * 0.5f);
-            yield return null;
-        }
-        if (broom == null) yield break;
-
-        // 3) 화면 왼쪽의 공격(가비지 대기) 게이지 위치로 도킹한다. Overlay UI 좌표를 월드로 변환.
-        Vector3 dockPosition = ownCenter;
-        if (trashGauge != null && Camera.main != null)
-        {
-            Vector3 screenPoint = trashGauge.transform.position;
-            float distance = Mathf.Abs(Camera.main.transform.position.z - ownCenter.z);
-            Vector3 world = Camera.main.ScreenToWorldPoint(new Vector3(screenPoint.x, screenPoint.y, distance));
-            dockPosition = new Vector3(world.x, world.y, ownCenter.z);
-        }
-
-        Vector3 dockStart = broom.transform.position;
-        Vector3 dockControl = Vector3.Lerp(dockStart, dockPosition, 0.5f) + Vector3.up * 1.6f;
-        elapsed = 0f;
-        const float dockDuration = 0.5f;
-        while (elapsed < dockDuration && broom != null)
-        {
-            elapsed += Time.deltaTime;
-            float t = EaseOut(Mathf.Clamp01(elapsed / dockDuration));
-            broom.transform.position = Bezier(dockStart, dockControl, dockPosition, t);
-            broom.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.LerpAngle(0f, 90f, t));
-            yield return null;
-        }
-        if (broom == null) yield break;
-        broom.transform.position = dockPosition;
-        broom.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
-
-        // 4) 빗자루가 쓸어내는 동안 공격 게이지가 동적으로 줄어들고, 스윕할 때마다 화면이 흔들린다.
-        // UseActive()는 대기 중인 가비지를 항상 전량 제거하므로 목표 비율은 항상 0이다.
-        float startValue = trashGauge != null ? trashGauge.value : 0f;
-        const float targetFraction = 0f;
-
-        const float sweepDuration = 1.8f;
-        const int sweepPasses = 3;
-        elapsed = 0f;
-        int lastPass = -1;
-        while (elapsed < sweepDuration && broom != null)
-        {
-            elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / sweepDuration);
-            float sway = Mathf.Sin(t * Mathf.PI * sweepPasses) * 0.85f;
-            broom.transform.position = dockPosition + new Vector3(sway, 0f, 0f);
-            broom.transform.rotation = Quaternion.Euler(0f, 0f, 90f + sway * 14f);
-
-            if (trashGauge != null) trashGauge.value = Mathf.Lerp(startValue, targetFraction, EaseOut(t));
-
-            int currentPass = Mathf.FloorToInt(t * sweepPasses);
-            if (currentPass != lastPass && currentPass < sweepPasses)
-            {
-                lastPass = currentPass;
-                CharacterSkillCameraImpact.Play(player, WitchColor, 0.72f);
-            }
-            yield return null;
-        }
-        if (trashGauge != null) trashGauge.value = targetFraction;
-
-        StartCoroutine(GlowBurst(dockPosition, new Color(0.7f, 0.3f, 1f, 1f), 3.2f, 0.36f));
-        if (broom != null) StartCoroutine(FadeSpriteAndRelease(broom, 0.28f));
     }
 
     private IEnumerator MummyPassiveRoutine(int player)
@@ -476,7 +363,9 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
     private static Vector3 GaugeWorldPosition(Slider gauge, Vector3 fallback)
     {
         if (gauge == null || Camera.main == null) return fallback;
-        Vector3 screenPoint = gauge.transform.position;
+        Canvas canvas = gauge.GetComponentInParent<Canvas>();
+        Camera canvasCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+        Vector2 screenPoint = RectTransformUtility.WorldToScreenPoint(canvasCamera, gauge.transform.position);
         float distance = Mathf.Abs(Camera.main.transform.position.z - fallback.z);
         Vector3 world = Camera.main.ScreenToWorldPoint(new Vector3(screenPoint.x, screenPoint.y, distance));
         return new Vector3(world.x, world.y, fallback.z);
