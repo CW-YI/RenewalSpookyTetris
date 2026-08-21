@@ -55,7 +55,6 @@ public class PuppeteerSkillVFX : MonoBehaviour
             onComplete?.Invoke();
             return;
         }
-        CharacterSkillCameraImpact.Play(player, ThreadRed, 1.1f);
         StartCoroutine(ActiveRoutine(player, character, blocks, sources, destinations, onComplete));
     }
 
@@ -74,10 +73,18 @@ public class PuppeteerSkillVFX : MonoBehaviour
     {
         StartCoroutine(EmphasizeCharacter(character, 0.72f, true));
 
-        Vector3 anchor = GetControlBarAnchor();
-        SpriteRenderer controllerBar = CreateControllerBar(anchor);
+        float boardLeft = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
+        float boardRight = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
+        float boardBottomEdge = player == 1 ? Player1_TetrisBlock.bottomHeight : Player2_TetrisBlock.bottomHeight;
+        float boardTopEdge = player == 1 ? Player1_TetrisBlock.height : Player2_TetrisBlock.height;
+        float boardHalfWidth = (boardRight - boardLeft) * 0.5f;
+
+        Vector3 anchor = GetControlBarAnchor(player);
+        Vector3 boardCenter = new Vector3((boardLeft + boardRight) * 0.5f, (boardBottomEdge + boardTopEdge) * 0.5f, -1f);
+        Vector3 characterCenter = GetCharacterCenter(character);
+        SpriteRenderer controllerBar = CreateControllerBar(characterCenter);
         Vector3[] threadOrigins = GetControllerThreadOrigins(anchor);
-        float boardBottom = player == 1 ? Player1_TetrisBlock.bottomHeight - 0.65f : Player2_TetrisBlock.bottomHeight - 0.65f;
+        float boardBottom = boardBottomEdge - 0.65f;
         List<BlockVisual> visuals = new List<BlockVisual>();
         List<LineRenderer> captureThreads = new List<LineRenderer>();
         List<LineRenderer> targetThreads = new List<LineRenderer>();
@@ -88,7 +95,7 @@ public class PuppeteerSkillVFX : MonoBehaviour
             visuals.Add(visual);
 
             LineRenderer capture = CreateThread("Capture Thread", ThreadRed, 0.085f);
-            SetCurvedThread(capture, threadOrigins[i], sources[i], 0f, i * 0.8f);
+            SetCurvedThread(capture, threadOrigins[i], threadOrigins[i], 0f, i * 0.8f);
             captureThreads.Add(capture);
 
             LineRenderer target = CreateThread("Target Thread", ThreadHot, 0.06f);
@@ -98,11 +105,11 @@ public class PuppeteerSkillVFX : MonoBehaviour
             targetThreads.Add(target);
         }
 
-        yield return RevealControllerBar(controllerBar, 0.13f);
+        yield return FlyControllerBarToAnchor(controllerBar, characterCenter, boardCenter, anchor, boardHalfWidth);
 
         // The threads snap onto the falling piece one after another.
         float elapsed = 0f;
-        const float captureDuration = 0.18f;
+        const float captureDuration = 0.4f;
         while (elapsed < captureDuration)
         {
             elapsed += Time.deltaTime;
@@ -112,31 +119,61 @@ public class PuppeteerSkillVFX : MonoBehaviour
             yield return null;
         }
 
-        // A short outward twitch makes the four cells read as "disassembled".
+        // The four cells break loose and drift together toward the middle of the grid,
+        // bobbing as if held by unseen strings, before they are sewn into place below.
+        Vector3[] floatAnchors = new Vector3[4];
+        for (int i = 0; i < 4; i++)
+        {
+            float spread = boardHalfWidth * 0.4f;
+            Vector2 offset = new Vector2(Mathf.Cos(i * Mathf.PI * 0.5f), Mathf.Sin(i * Mathf.PI * 0.5f)) * spread;
+            floatAnchors[i] = boardCenter + new Vector3(offset.x, offset.y * 0.5f, 0f);
+        }
+
         elapsed = 0f;
-        Vector3 sourceCenter = Average(sources);
-        while (elapsed < 0.13f)
+        const float convergeDuration = 0.4f;
+        while (elapsed < convergeDuration)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Sin(Mathf.Clamp01(elapsed / 0.13f) * Mathf.PI);
+            float t = EaseOut(Mathf.Clamp01(elapsed / convergeDuration));
             for (int i = 0; i < visuals.Count; i++)
             {
                 if (visuals[i].ghost == null) continue;
-                Vector3 direction = (sources[i] - sourceCenter).normalized;
-                if (direction.sqrMagnitude < 0.01f) direction = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.right;
-                visuals[i].ghost.transform.position = sources[i] + direction * (0.42f * t);
-                visuals[i].ghost.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(elapsed * 34f + i) * 7f);
-                SetCurvedThread(captureThreads[i], threadOrigins[i], visuals[i].ghost.transform.position, 1f, elapsed * 29f + i);
+                Vector3 point = Vector3.Lerp(sources[i], floatAnchors[i], t);
+                visuals[i].ghost.transform.position = point;
+                visuals[i].ghost.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(elapsed * 20f + i) * 6f * (1f - t));
+                SetCurvedThread(captureThreads[i], threadOrigins[i], point, 1f, elapsed * 24f + i);
+            }
+            yield return null;
+        }
+
+        elapsed = 0f;
+        const float floatDuration = 1.3f;
+        while (elapsed < floatDuration)
+        {
+            elapsed += Time.deltaTime;
+            for (int i = 0; i < visuals.Count; i++)
+            {
+                if (visuals[i].ghost == null) continue;
+                float phase = i * 1.7f;
+                Vector3 bob = new Vector3(
+                    Mathf.Sin(elapsed * 2.4f + phase) * 0.22f,
+                    Mathf.Sin(elapsed * 3.1f + phase * 1.3f) * 0.18f,
+                    0f);
+                Vector3 point = floatAnchors[i] + bob;
+                visuals[i].ghost.transform.position = point;
+                visuals[i].ghost.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(elapsed * 2.6f + phase) * 9f);
+                SetCurvedThread(captureThreads[i], threadOrigins[i], point, 1f, elapsed * 12f + i);
             }
             yield return null;
         }
 
         // The empty cells call upward from the floor before the blocks move.
         elapsed = 0f;
-        while (elapsed < 0.16f)
+        const float callUpwardDuration = 0.35f;
+        while (elapsed < callUpwardDuration)
         {
             elapsed += Time.deltaTime;
-            float t = EaseOut(Mathf.Clamp01(elapsed / 0.16f));
+            float t = EaseOut(Mathf.Clamp01(elapsed / callUpwardDuration));
             for (int i = 0; i < targetThreads.Count; i++)
             {
                 Vector3 floor = new Vector3(destinations[i].x, boardBottom, -1f);
@@ -152,10 +189,11 @@ public class PuppeteerSkillVFX : MonoBehaviour
             Vector3 start = visual.ghost != null ? visual.ghost.transform.position : visual.source;
             Vector3 control = new Vector3((start.x + visual.destination.x) * 0.5f, Mathf.Max(start.y, visual.destination.y) + 2.2f, -1f);
             elapsed = 0f;
-            while (elapsed < 0.22f)
+            const float sewDuration = 0.45f;
+            while (elapsed < sewDuration)
             {
                 elapsed += Time.deltaTime;
-                float t = EaseInOut(Mathf.Clamp01(elapsed / 0.22f));
+                float t = EaseInOut(Mathf.Clamp01(elapsed / sewDuration));
                 Vector3 point = QuadraticBezier(start, control, WithVfxZ(visual.destination), t);
                 if (visual.ghost != null)
                 {
@@ -169,8 +207,10 @@ public class PuppeteerSkillVFX : MonoBehaviour
 
             RestoreBlock(visual);
             StartCoroutine(LandingPulse(visual.block));
+            CharacterSkillCameraImpact.Play(player, ThreadRed, 0.75f);
+            StartCoroutine(RowGlowPulse(Mathf.RoundToInt(visual.destination.y), boardLeft, boardRight));
             if (visual.ghost != null) DestroyTracked(visual.ghost);
-            yield return new WaitForSeconds(0.035f);
+            yield return new WaitForSeconds(0.18f);
         }
 
         // Resolve a completed row the moment the final sewn block becomes visible.
@@ -182,8 +222,8 @@ public class PuppeteerSkillVFX : MonoBehaviour
         LineRenderer knot = CreateThread("Closing Knot", ThreadHot, 0.11f);
         knot.positionCount = orderedDestinations.Length;
         for (int i = 0; i < orderedDestinations.Length; i++) knot.SetPosition(i, WithVfxZ(orderedDestinations[i]));
-        if (controllerBar != null) StartCoroutine(FadeControllerBar(controllerBar, 0.18f));
-        yield return FadeLines(0.18f, captureThreads, targetThreads, knot);
+        if (controllerBar != null) StartCoroutine(FadeControllerBar(controllerBar, 0.4f));
+        yield return FadeLines(0.4f, captureThreads, targetThreads, knot);
         for (int i = 0; i < visuals.Count; i++) RestoreBlock(visuals[i]);
     }
 
@@ -399,21 +439,108 @@ public class PuppeteerSkillVFX : MonoBehaviour
         return renderer;
     }
 
-    private IEnumerator RevealControllerBar(SpriteRenderer controllerBar, float duration)
+    private IEnumerator FlyControllerBarToAnchor(SpriteRenderer controllerBar, Vector3 spawnPoint, Vector3 boardCenter, Vector3 anchor, float boardHalfWidth)
     {
         if (controllerBar == null) yield break;
         Vector3 finalScale = controllerBar.transform.localScale / 0.72f;
-        Quaternion startRotation = Quaternion.Euler(0f, 0f, -3.5f);
+        controllerBar.transform.position = spawnPoint;
+        controllerBar.transform.localScale = finalScale * 0.35f;
+        controllerBar.color = new Color(1f, 1f, 1f, 0f);
+
+        // Pop in next to the character before setting off toward the board.
+        const float popDuration = 0.22f;
         float elapsed = 0f;
-        while (elapsed < duration && controllerBar != null)
+        while (elapsed < popDuration && controllerBar != null)
         {
             elapsed += Time.deltaTime;
-            float t = EaseOut(Mathf.Clamp01(elapsed / duration));
-            controllerBar.transform.localScale = Vector3.Lerp(finalScale * 0.72f, finalScale, t);
-            controllerBar.transform.rotation = Quaternion.Slerp(startRotation, Quaternion.identity, t);
-            controllerBar.color = new Color(1f, 1f, 1f, t * 0.88f);
+            float t = EaseOut(Mathf.Clamp01(elapsed / popDuration));
+            controllerBar.transform.localScale = Vector3.Lerp(finalScale * 0.35f, finalScale * 0.62f, t);
+            controllerBar.color = new Color(1f, 1f, 1f, t * 0.9f);
             yield return null;
         }
+        if (controllerBar == null) yield break;
+
+        // Spiral twice around the caster's own board before collapsing onto the anchor.
+        Vector3 startOffset = spawnPoint - boardCenter;
+        startOffset.z = 0f;
+        Vector3 anchorOffset = anchor - boardCenter;
+        anchorOffset.z = 0f;
+        float startAngle = Mathf.Atan2(startOffset.y, startOffset.x);
+        float anchorAngle = Mathf.Atan2(anchorOffset.y, anchorOffset.x);
+        float startRadius = Mathf.Max(startOffset.magnitude, 0.01f);
+        float anchorRadius = anchorOffset.magnitude;
+        float loopRadius = Mathf.Max(startRadius, boardHalfWidth + 2.2f);
+        float sweep = 4f * Mathf.PI + Mathf.DeltaAngle(startAngle * Mathf.Rad2Deg, anchorAngle * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+
+        const float flightDuration = 1.5f;
+        elapsed = 0f;
+        while (elapsed < flightDuration && controllerBar != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / flightDuration);
+            float angle = startAngle + sweep * EaseInOut(t);
+            float radiusIn = Mathf.Lerp(startRadius, loopRadius, Mathf.Clamp01(t / 0.15f));
+            float radiusOut = Mathf.Clamp01((t - 0.15f) / 0.85f);
+            float radius = Mathf.Lerp(radiusIn, anchorRadius, radiusOut * radiusOut);
+            Vector3 point = boardCenter + new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius * 0.55f, 0f);
+            point.z = -1f;
+            controllerBar.transform.position = point;
+            controllerBar.transform.localScale = Vector3.Lerp(finalScale * 0.62f, finalScale, EaseOut(t));
+            controllerBar.color = new Color(1f, 1f, 1f, Mathf.Lerp(0.9f, 0.95f, t));
+            yield return null;
+        }
+        if (controllerBar == null) yield break;
+
+        // Settle exactly on the anchor with a small bounce.
+        const float settleDuration = 0.3f;
+        elapsed = 0f;
+        while (elapsed < settleDuration && controllerBar != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / settleDuration);
+            float bounce = 1f + Mathf.Sin(t * Mathf.PI) * 0.12f * (1f - t);
+            controllerBar.transform.position = anchor;
+            controllerBar.transform.localScale = finalScale * bounce;
+            controllerBar.color = new Color(1f, 1f, 1f, 1f);
+            yield return null;
+        }
+        if (controllerBar != null)
+        {
+            controllerBar.transform.position = anchor;
+            controllerBar.transform.localScale = finalScale;
+            controllerBar.color = new Color(1f, 1f, 1f, 1f);
+        }
+    }
+
+    private IEnumerator RowGlowPulse(int row, float left, float right)
+    {
+        const float riseDuration = 0.08f;
+        const float fadeDuration = 0.27f;
+        Vector3 start = new Vector3(left - 0.6f, row + 0.15f, -1f);
+        Vector3 end = new Vector3(right + 0.6f, row + 0.15f, -1f);
+        LineRenderer glow = CreateThread("Row Glow", ThreadRed, 0.16f);
+        glow.positionCount = 2;
+        glow.SetPosition(0, start);
+        glow.SetPosition(1, end);
+        SetLineAlpha(glow, 0f);
+
+        float elapsed = 0f;
+        while (elapsed < riseDuration)
+        {
+            elapsed += Time.deltaTime;
+            SetLineAlpha(glow, Mathf.Clamp01(elapsed / riseDuration));
+            yield return null;
+        }
+
+        elapsed = 0f;
+        while (elapsed < fadeDuration)
+        {
+            elapsed += Time.deltaTime;
+            SetLineAlpha(glow, 1f - Mathf.Clamp01(elapsed / fadeDuration));
+            yield return null;
+        }
+
+        if (glow != null) DestroyTracked(glow.gameObject);
     }
 
     private IEnumerator FadeControllerBar(SpriteRenderer controllerBar, float duration)
@@ -520,11 +647,19 @@ public class PuppeteerSkillVFX : MonoBehaviour
         line.endColor = end;
     }
 
-    private static Vector3 GetControlBarAnchor()
+    private static Vector3 GetControlBarAnchor(int player)
     {
-        float centerGapX = (Player1_TetrisBlock.width + Player2_TetrisBlock.leftMostXAxis) * 0.5f;
-        float centerY = (Player1_TetrisBlock.bottomHeight + Player1_TetrisBlock.height) * 0.5f + 1f;
-        return new Vector3(centerGapX, centerY, -1f);
+        float left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
+        float right = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
+        float top = player == 1 ? Player1_TetrisBlock.height : Player2_TetrisBlock.height;
+        return new Vector3((left + right) * 0.5f, top + 1f, -1f);
+    }
+
+    private static Vector3 GetCharacterCenter(Animator character)
+    {
+        if (character == null) return Vector3.zero;
+        SpriteRenderer[] renderers = character.GetComponentsInChildren<SpriteRenderer>(true);
+        return GetRendererCenter(renderers, character.transform.position);
     }
 
     private static Vector3[] GetControllerThreadOrigins(Vector3 anchor)
@@ -568,13 +703,6 @@ public class PuppeteerSkillVFX : MonoBehaviour
     {
         float inverse = 1f - t;
         return inverse * inverse * a + 2f * inverse * t * b + t * t * c;
-    }
-
-    private static Vector3 Average(Vector3[] points)
-    {
-        Vector3 result = Vector3.zero;
-        for (int i = 0; i < points.Length; i++) result += points[i];
-        return points.Length > 0 ? result / points.Length : result;
     }
 
     private static float EaseOut(float t) => 1f - (1f - t) * (1f - t);

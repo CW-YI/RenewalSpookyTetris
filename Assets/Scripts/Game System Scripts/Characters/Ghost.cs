@@ -297,7 +297,7 @@ public class Ghost : MonoBehaviour
     }
     void HandleUseSkillOnPlayer2(int rows)
     {
-        Presentation?.PlayGhostReflect(1, rows, animator_p1);
+        Presentation?.PlayGhostReflect(1, rows, animator_p1, pvpLineController.P1_trash_gauge, pvpLineController.P2_trash_gauge);
         pvpLineController.rowsToAddPlayer1 = Mathf.Max(0, pvpLineController.rowsToAddPlayer1 - rows);
         pvpLineController.rowsToAddPlayer2 += rows;
         gameCharacter.ConsumeSkillGauge(1);
@@ -334,7 +334,7 @@ public class Ghost : MonoBehaviour
 
     void HandleUseSkillOnPlayer1(int rows)
     {
-        Presentation?.PlayGhostReflect(2, rows, animator_p2);
+        Presentation?.PlayGhostReflect(2, rows, animator_p2, pvpLineController.P2_trash_gauge, pvpLineController.P1_trash_gauge);
         pvpLineController.rowsToAddPlayer2 = Mathf.Max(0, pvpLineController.rowsToAddPlayer2 - rows);
         pvpLineController.rowsToAddPlayer1 += rows;
         gameCharacter.ConsumeSkillGauge(2);

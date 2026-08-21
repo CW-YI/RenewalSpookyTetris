@@ -140,7 +140,12 @@ public class Player2_TetrisBlock : TetrisBlock
 
     void MoveTetrominoes_Player2()
     {
-        if (Input.GetKey(PlayerLeftKey)) // 왼쪽 이동
+        // 캐릭터 스킬 솔로 테스트(2인 로컬 모드가 아닌 IsLocalTestMode)에서는 Player2가
+        // Player1과 동일한 방향키를 공유하게 되므로, 이 경우엔 입력을 무시하고 중력만 적용해
+        // 상대 그리드가 저절로 떨어지도록 합니다. (온라인 실제 매치나 2인 로컬 모드는 그대로 동작)
+        bool allowManualInput = !OnlineManager.IsLocalTestMode || LocalTwoPlayerMode.IsActive;
+
+        if (allowManualInput && Input.GetKey(PlayerLeftKey)) // 왼쪽 이동
         {
             if (firstInput == true)
             {
@@ -162,7 +167,7 @@ public class Player2_TetrisBlock : TetrisBlock
             isLastMoveRotation = false;
             previousRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
         }
-        else if (Input.GetKey(PlayerRightKey)) //오른쪽 이동
+        else if (allowManualInput && Input.GetKey(PlayerRightKey)) //오른쪽 이동
         {
             if (firstInput == true)
             {
@@ -183,7 +188,7 @@ public class Player2_TetrisBlock : TetrisBlock
             isLastMoveRotation = false;
             previousRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
         }
-        if (Input.GetKeyDown(PlayerRotateKey)) //회전
+        if (allowManualInput && Input.GetKeyDown(PlayerRotateKey)) //회전
         {
             placementDelay_timer = 0;
             isValidPlacement = false;
@@ -225,13 +230,13 @@ public class Player2_TetrisBlock : TetrisBlock
             else previousRotation = currentRotation;
             isLastMoveRotation = isValidPlacement;
         }
-        else if (Input.GetKeyUp(PlayerLeftKey) || Input.GetKeyUp(PlayerRightKey))
+        else if (allowManualInput && (Input.GetKeyUp(PlayerLeftKey) || Input.GetKeyUp(PlayerRightKey)))
         {
             inputTimer = 0;
             firstInput = true;
         }
 
-        if (Time.time - previousTime > (Input.GetKey(PlayerSoftDropKey) ? fallTime / 10 : fallTime)) //빠르게 떨어짐
+        if (Time.time - previousTime > ((allowManualInput && Input.GetKey(PlayerSoftDropKey)) ? fallTime / 10 : fallTime)) //빠르게 떨어짐
         {
             transform.position += new Vector3(0, -1, 0);
             if (!ValidMove(gameObject))
@@ -253,7 +258,7 @@ public class Player2_TetrisBlock : TetrisBlock
             previousTime = Time.time;
             isLastMoveRotation = false;
         }
-        if (Time.time - previousTime > (Input.GetKeyDown(PlayerHardDropKey) ? fallTime / 10 : fallTime))
+        if (Time.time - previousTime > ((allowManualInput && Input.GetKeyDown(PlayerHardDropKey)) ? fallTime / 10 : fallTime))
         {
             while (ValidMove(gameObject))
             {

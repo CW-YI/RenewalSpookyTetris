@@ -47,6 +47,9 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
         }
     }
 
+    // 이 조각을 실제로 조종할 권한이 없는(=상대) 클라이언트에서 연출용 앵커로 쓰는 더미 미러.
+    public Transform RemoteMirrorTransform => remoteTetromino != null ? remoteTetromino.transform : null;
+
     private void OnEnable()
     {
         Player1_TetrisBlock.EnsureGridInitialized();

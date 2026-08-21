@@ -92,6 +92,46 @@ public class PvPLineController : MonoBehaviour
 
     }
 
+    void Update()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (Input.GetKeyDown(KeyCode.F3)) AddTrashGaugeSegmentForDebug();
+#endif
+    }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private void AddTrashGaugeSegmentForDebug()
+    {
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            AddTrashGaugeSegmentForDebug(1);
+            AddTrashGaugeSegmentForDebug(2);
+        }
+        else
+        {
+            AddTrashGaugeSegmentForDebug(OnlineManager.Instance != null && OnlineManager.Instance.IsMasterClient ? 1 : 2);
+        }
+
+        Debug.Log("[Developer] F3: local trash gauge +1.");
+    }
+
+    // "player"의 공격(트래시) 게이지를 1칸 채웁니다. rowsToAddPlayer1은 상대(Player2)가 보낸 물량이므로
+    // Player1의 게이지를 채우려면 RPC_GarbageLinePlusFromPlayer2를 호출해야 합니다.
+    private void AddTrashGaugeSegmentForDebug(int player)
+    {
+        if (Session != null)
+        {
+            if (player == 1) Session.RPC_GarbageLinePlusFromPlayer2(1);
+            else Session.RPC_GarbageLinePlusFromPlayer1(1);
+        }
+        else
+        {
+            if (player == 1) HandleGarbageLinePlusFromPlayer2(1);
+            else HandleGarbageLinePlusFromPlayer1(1);
+        }
+    }
+#endif
+
     private void Start()
     {
         Initialize();

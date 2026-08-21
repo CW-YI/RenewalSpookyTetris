@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
 /// Image-only presentation layer for Witch, Mummy, and Ghost skills.
@@ -23,14 +24,6 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
     private readonly List<GameObject> liveEffects = new List<GameObject>();
     private Texture2D glowTexture;
     private Sprite glowSprite;
-
-    private sealed class PreviewVisual
-    {
-        public GameObject root;
-        public SpriteRenderer[] renderers;
-        public Color[] colors;
-        public Vector3 scale;
-    }
 
     public static CharacterSkillPresentation GetOrCreate(GameCharacter owner)
     {
@@ -56,37 +49,47 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
         if (glowTexture != null) Destroy(glowTexture);
     }
 
-    public void PlayWitchDefense(int player, int blockedRows, int defenseBefore, Animator animator, GameObject defenseGaugeUi)
+    private static readonly Color WitchColor = new Color(0.72f, 0.24f, 1f);
+
+    public void PlayWitchActiveSweep(int player, int blockedRows, Animator animator, Slider trashGauge)
     {
         if (blockedRows <= 0) return;
-        CharacterSkillCameraImpact.Play(player, new Color(0.72f, 0.24f, 1f), 0.82f + blockedRows * 0.08f);
-        TriggerCharacter(animator, new Color(0.72f, 0.24f, 1f));
-        if (defenseGaugeUi != null) StartCoroutine(PulseDefenseGaugeUi(defenseGaugeUi.transform));
-        StartCoroutine(WitchDefenseRoutine(player, blockedRows, defenseBefore));
+        TriggerCharacter(animator, WitchColor);
+        StartCoroutine(WitchActiveSweepRoutine(player, trashGauge));
     }
+
+    private static readonly Color MummyColor = new Color(1f, 0.68f, 0.22f);
 
     public void PlayMummyPassive(int player, Animator animator)
     {
-        TriggerCharacter(animator, new Color(1f, 0.68f, 0.22f));
+        TriggerCharacter(animator, MummyColor);
         StartCoroutine(MummyPassiveRoutine(player));
     }
 
-    public void PlayMummyWarning(int attacker, int target, int highestY, Animator animator, GameObject firstPreview, GameObject secondPreview)
+    public IEnumerator PlayMummyCapture(int attacker, int target, Transform pieceRoot, Animator attackerAnimator)
     {
-        CharacterSkillCameraImpact.Play(attacker, new Color(1f, 0.54f, 0.18f), 1.05f);
-        TriggerCharacter(animator, new Color(1f, 0.54f, 0.18f));
-        Vector3 source = animator != null ? animator.transform.position : BoardCenter(attacker, 9f);
-        StartCoroutine(MummyWarningRoutine(source, target, highestY, firstPreview, secondPreview));
+        TriggerCharacter(attackerAnimator, MummyColor);
+        yield return StartCoroutine(MummyCaptureVisualRoutine(pieceRoot));
     }
 
-    public void PlayMummyInstalled(int target, Vector3 first, Vector3 second)
+    public void PlayMummyLockImpact(int target, Vector3 position)
     {
-        StartCoroutine(MummyInstalledRoutine(first, second));
+        CharacterSkillCameraImpact.Play(target, MummyColor, 1.05f);
+        StartCoroutine(GlowBurst(position, MummyColor, 3.6f, 0.4f));
     }
 
     public void DecorateMummyBlock(GameObject block, bool warningPreview)
     {
-        if (block == null || mummyBandageBlock == null || block.transform.Find(MummyOverlayName) != null) return;
+        if (block == null || mummyBandageBlock == null) return;
+        Transform existingOverlay = block.transform.Find(MummyOverlayName);
+        if (existingOverlay != null)
+        {
+            // 이미 붕대가 감긴 칸이면(예: 프리뷰 -> 확정) 톤만 갱신한다.
+            SpriteRenderer existingRenderer = existingOverlay.GetComponent<SpriteRenderer>();
+            if (existingRenderer != null) existingRenderer.color = warningPreview ? new Color(1f, 0.64f, 0.48f, 0.88f) : Color.white;
+            return;
+        }
+
         GameObject overlay = new GameObject(MummyOverlayName, typeof(SpriteRenderer));
         overlay.transform.SetParent(block.transform, false);
         overlay.transform.localPosition = new Vector3(0f, 0f, -0.12f);
@@ -107,31 +110,48 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
         overlay.transform.localScale = Vector3.one * (1.08f / size);
     }
 
-    public void PlayGhostReflect(int sourcePlayer, int rows, Animator animator)
+    private static readonly Color GhostColor = new Color(0.55f, 0.95f, 1f);
+    private static readonly Color GhostDrainedColor = new Color(1f, 0.25f, 0.28f);
+
+    public void PlayGhostReflect(int sourcePlayer, int rows, Animator animator, Slider sourceGauge, Slider targetGauge)
     {
         if (rows <= 0) return;
-        CharacterSkillCameraImpact.Play(sourcePlayer, new Color(0.35f, 0.9f, 1f), 0.95f + Mathf.Min(rows, 5) * 0.08f);
-        TriggerCharacter(animator, new Color(0.35f, 0.9f, 1f));
-        StartCoroutine(GhostCourierRoutine(sourcePlayer, sourcePlayer == 1 ? 2 : 1, rows, false));
+        TriggerCharacter(animator, GhostColor);
+        StartCoroutine(GhostReflectRoutine(sourcePlayer, sourcePlayer == 1 ? 2 : 1, animator, sourceGauge, targetGauge));
     }
 
     public void PlayGhostPassive(int sourcePlayer, int targetPlayer, Animator animator)
     {
-        TriggerCharacter(animator, new Color(0.55f, 0.95f, 1f));
+        TriggerCharacter(animator, GhostColor);
         StartCoroutine(GhostCourierRoutine(sourcePlayer, targetPlayer, 1, true));
     }
+
+    private readonly Dictionary<Transform, Vector3> emphasisBaseScale = new Dictionary<Transform, Vector3>();
+    private readonly Dictionary<Transform, Coroutine> emphasisCoroutines = new Dictionary<Transform, Coroutine>();
 
     private void TriggerCharacter(Animator animator, Color color)
     {
         if (animator == null) return;
         animator.SetTrigger("Attack");
-        StartCoroutine(EmphasizeCharacter(animator.transform, color));
+        Transform character = animator.transform;
+
+        // 이전 연출이 끝나기 전에 다시 트리거되면(스킬 연타 등), 부풀려진 현재 스케일이 아니라
+        // 처음 기록해 둔 진짜 원본 스케일로 즉시 되돌린 뒤 다시 시작한다 (안 그러면 매번 커진 크기가
+        // 새 기준점이 되어 스케일이 계속 누적됨).
+        if (emphasisCoroutines.TryGetValue(character, out Coroutine running) && running != null)
+        {
+            StopCoroutine(running);
+            if (emphasisBaseScale.TryGetValue(character, out Vector3 resetScale)) character.localScale = resetScale;
+        }
+        if (!emphasisBaseScale.ContainsKey(character)) emphasisBaseScale[character] = character.localScale;
+
+        emphasisCoroutines[character] = StartCoroutine(EmphasizeCharacter(character, color));
     }
 
     private IEnumerator EmphasizeCharacter(Transform character, Color color)
     {
         if (character == null) yield break;
-        Vector3 originalScale = character.localScale;
+        Vector3 originalScale = emphasisBaseScale.TryGetValue(character, out Vector3 storedScale) ? storedScale : character.localScale;
         GameObject glow = CreateGlow("CharacterSkillGlow", character.position, 3.4f, color, EffectSortingOrder - 1);
         SpriteRenderer glowRenderer = glow != null ? glow.GetComponent<SpriteRenderer>() : null;
         float elapsed = 0f;
@@ -151,103 +171,109 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
         }
         if (character != null) character.localScale = originalScale;
         Release(glow);
+        emphasisCoroutines.Remove(character);
     }
 
-    private IEnumerator WitchDefenseRoutine(int player, int blockedRows, int defenseBefore)
+    private IEnumerator WitchActiveSweepRoutine(int player, Slider trashGauge)
     {
-        Vector3 own = BoardCenter(player, 8.5f);
-        Vector3 opponent = BoardCenter(player == 1 ? 2 : 1, 10.5f);
-        Color attack = new Color(1f, 0.12f, 0.25f, 0.92f);
-        Color defense = new Color(0.25f, 0.95f, 1f, 0.92f);
+        int opponent = player == 1 ? 2 : 1;
+        float opponentLeft = opponent == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
+        float opponentRight = opponent == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
+        Vector3 ownCenter = BoardCenter(player, 9f);
+        Vector3 offscreenStart = new Vector3(player == 1 ? opponentRight + 9f : opponentLeft - 9f, ownCenter.y, ownCenter.z);
 
-        int tokenCount = Mathf.Clamp(defenseBefore, 1, 5);
-        List<GameObject> tokens = new List<GameObject>();
-        List<Vector3> tokenStarts = new List<Vector3>();
-        for (int i = 0; i < tokenCount; i++)
-        {
-            float offset = (i - (tokenCount - 1) * 0.5f) * 0.82f;
-            Vector3 position = own + new Vector3(offset, -3.1f, 0f);
-            tokens.Add(CreateGlow("DefenseCharge", position, 0.72f, defense, EffectSortingOrder));
-            tokenStarts.Add(position);
-        }
+        GameObject broom = CreateSprite("WitchBroomSweep", witchBroom, offscreenStart, 4.4f, EffectSortingOrder + 4, Color.white);
+        if (broom != null) broom.transform.rotation = Quaternion.Euler(0f, 0f, player == 1 ? 25f : -25f);
 
-        const int attackMoteCount = 7;
-        List<GameObject> attackMotes = new List<GameObject>();
-        List<Vector3> attackStarts = new List<Vector3>();
-        List<Vector3> attackEnds = new List<Vector3>();
-        for (int i = 0; i < attackMoteCount; i++)
-        {
-            Vector3 start = opponent + new Vector3((i % 3 - 1) * 0.35f, (i - 3) * 0.28f, 0f);
-            Vector3 end = own + new Vector3(i % 2 == 0 ? -0.7f : 0.7f, (i - 3) * 0.2f, 0f);
-            attackMotes.Add(CreateGlow("IncomingAttackMote", start, 0.62f + (i % 3) * 0.12f, attack, EffectSortingOrder + 1));
-            attackStarts.Add(start);
-            attackEnds.Add(end);
-        }
-
+        // 1) 상대 쪽 화면 밖에서 본인 그리드 근처까지 날아온다.
         float elapsed = 0f;
-        while (elapsed < 0.52f)
+        const float approachDuration = 1.1f;
+        while (elapsed < approachDuration && broom != null)
         {
             elapsed += Time.deltaTime;
-            for (int i = 0; i < attackMotes.Count; i++)
-            {
-                if (attackMotes[i] == null) continue;
-                float t = EaseInOut(Mathf.Clamp01((elapsed - i * 0.025f) / 0.42f));
-                Vector3 control = (attackStarts[i] + attackEnds[i]) * 0.5f + Vector3.up * (2.2f + i * 0.08f);
-                attackMotes[i].transform.position = Bezier(attackStarts[i], control, attackEnds[i], t);
-            }
+            float t = EaseInOut(Mathf.Clamp01(elapsed / approachDuration));
+            Vector3 control = Vector3.Lerp(offscreenStart, ownCenter, 0.5f) + Vector3.up * 3.2f;
+            broom.transform.position = Bezier(offscreenStart, control, ownCenter, t);
+            broom.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(player == 1 ? 25f : -25f, 0f, t));
             yield return null;
         }
+        if (broom == null) yield break;
 
-        Vector3 broomStart = own + new Vector3(player == 1 ? -3.8f : 3.8f, 0.4f, 0f);
-        Vector3 broomEnd = own + new Vector3(player == 1 ? 3.6f : -3.6f, 0.4f, 0f);
-        GameObject broom = CreateSprite("WitchBroomSweep", witchBroom, broomStart, 5.1f, EffectSortingOrder + 4, Color.white);
-        Vector3 broomScale = ScaleForHeight(witchBroom, 5.1f);
-        if (broom != null)
-        {
-            broom.transform.rotation = Quaternion.Euler(0f, player == 1 ? 0f : 180f, player == 1 ? -18f : 18f);
-            broom.transform.localScale = broomScale * 0.15f;
-        }
-
+        // 2) 본인 그리드를 축으로 한두 바퀴 돈다.
+        float loopRadius = (player == 1 ? Player1_TetrisBlock.width - Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.width - Player2_TetrisBlock.leftMostXAxis) * 0.5f + 3.2f;
+        float startAngle = Mathf.Atan2((broom.transform.position - ownCenter).y, (broom.transform.position - ownCenter).x);
+        float sweepAngle = player == 1 ? Mathf.PI * 3.4f : -Mathf.PI * 3.4f;
         elapsed = 0f;
-        while (elapsed < 0.58f)
+        const float loopDuration = 1.7f;
+        while (elapsed < loopDuration && broom != null)
         {
             elapsed += Time.deltaTime;
-            float t = EaseInOut(Mathf.Clamp01(elapsed / 0.58f));
-            if (broom != null)
-            {
-                broom.transform.localScale = Vector3.Lerp(broomScale * 0.15f, broomScale, Mathf.Clamp01(t * 2.5f));
-                broom.transform.position = Vector3.Lerp(broomStart, broomEnd, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 1.1f;
-            }
+            float t = Mathf.Clamp01(elapsed / loopDuration);
+            float angle = startAngle + sweepAngle * EaseInOut(t);
+            Vector3 point = ownCenter + new Vector3(Mathf.Cos(angle) * loopRadius, Mathf.Sin(angle) * loopRadius * 0.62f, 0f);
+            broom.transform.position = point;
+            broom.transform.rotation = Quaternion.Euler(0f, 0f, angle * Mathf.Rad2Deg * 0.5f);
+            yield return null;
+        }
+        if (broom == null) yield break;
 
-            int firstConsumed = Mathf.Max(0, tokenCount - blockedRows);
-            for (int i = 0; i < tokens.Count; i++)
-            {
-                if (tokens[i] == null) continue;
-                SpriteRenderer renderer = tokens[i].GetComponent<SpriteRenderer>();
-                if (i >= firstConsumed)
-                {
-                    float tokenT = Mathf.Clamp01((t - (i - firstConsumed) * 0.07f) / 0.68f);
-                    tokens[i].transform.position = Vector3.Lerp(tokenStarts[i], own + Vector3.up * 0.5f, tokenT);
-                    tokens[i].transform.localScale = Vector3.one * Mathf.Lerp(0.72f, 0.08f, tokenT);
-                    SetSpriteAlpha(renderer, 1f - tokenT);
-                }
-                else SetSpriteAlpha(renderer, 1f - Mathf.Clamp01((t - 0.7f) / 0.3f));
-            }
+        // 3) 화면 왼쪽의 공격(가비지 대기) 게이지 위치로 도킹한다. Overlay UI 좌표를 월드로 변환.
+        Vector3 dockPosition = ownCenter;
+        if (trashGauge != null && Camera.main != null)
+        {
+            Vector3 screenPoint = trashGauge.transform.position;
+            float distance = Mathf.Abs(Camera.main.transform.position.z - ownCenter.z);
+            Vector3 world = Camera.main.ScreenToWorldPoint(new Vector3(screenPoint.x, screenPoint.y, distance));
+            dockPosition = new Vector3(world.x, world.y, ownCenter.z);
+        }
 
-            for (int i = 0; i < attackMotes.Count; i++)
+        Vector3 dockStart = broom.transform.position;
+        Vector3 dockControl = Vector3.Lerp(dockStart, dockPosition, 0.5f) + Vector3.up * 1.6f;
+        elapsed = 0f;
+        const float dockDuration = 0.5f;
+        while (elapsed < dockDuration && broom != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = EaseOut(Mathf.Clamp01(elapsed / dockDuration));
+            broom.transform.position = Bezier(dockStart, dockControl, dockPosition, t);
+            broom.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.LerpAngle(0f, 90f, t));
+            yield return null;
+        }
+        if (broom == null) yield break;
+        broom.transform.position = dockPosition;
+        broom.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+
+        // 4) 빗자루가 쓸어내는 동안 공격 게이지가 동적으로 줄어들고, 스윕할 때마다 화면이 흔들린다.
+        // UseActive()는 대기 중인 가비지를 항상 전량 제거하므로 목표 비율은 항상 0이다.
+        float startValue = trashGauge != null ? trashGauge.value : 0f;
+        const float targetFraction = 0f;
+
+        const float sweepDuration = 1.8f;
+        const int sweepPasses = 3;
+        elapsed = 0f;
+        int lastPass = -1;
+        while (elapsed < sweepDuration && broom != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / sweepDuration);
+            float sway = Mathf.Sin(t * Mathf.PI * sweepPasses) * 0.85f;
+            broom.transform.position = dockPosition + new Vector3(sway, 0f, 0f);
+            broom.transform.rotation = Quaternion.Euler(0f, 0f, 90f + sway * 14f);
+
+            if (trashGauge != null) trashGauge.value = Mathf.Lerp(startValue, targetFraction, EaseOut(t));
+
+            int currentPass = Mathf.FloorToInt(t * sweepPasses);
+            if (currentPass != lastPass && currentPass < sweepPasses)
             {
-                if (attackMotes[i] == null) continue;
-                float vanish = Mathf.Clamp01((t - 0.22f - i * 0.025f) / 0.45f);
-                attackMotes[i].transform.localScale *= 1f - Time.deltaTime * 4.2f;
-                SetSpriteAlpha(attackMotes[i].GetComponent<SpriteRenderer>(), 1f - vanish);
+                lastPass = currentPass;
+                CharacterSkillCameraImpact.Play(player, WitchColor, 0.72f);
             }
             yield return null;
         }
+        if (trashGauge != null) trashGauge.value = targetFraction;
 
-        StartCoroutine(GlowBurst(own + Vector3.up * 0.4f, new Color(0.7f, 0.3f, 1f, 1f), 4.2f, 0.42f));
-        foreach (GameObject token in tokens) Release(token);
-        foreach (GameObject mote in attackMotes) Release(mote);
-        if (broom != null) StartCoroutine(FadeSpriteAndRelease(broom, 0.3f));
+        StartCoroutine(GlowBurst(dockPosition, new Color(0.7f, 0.3f, 1f, 1f), 3.2f, 0.36f));
+        if (broom != null) StartCoroutine(FadeSpriteAndRelease(broom, 0.28f));
     }
 
     private IEnumerator MummyPassiveRoutine(int player)
@@ -271,62 +297,189 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
         }
     }
 
-    private IEnumerator MummyWarningRoutine(Vector3 source, int target, int highestY, GameObject firstPreview, GameObject secondPreview)
+    private IEnumerator MummyCaptureVisualRoutine(Transform pieceRoot)
     {
-        PreviewVisual first = CapturePreview(firstPreview);
-        PreviewVisual second = CapturePreview(secondPreview);
-        Vector3 fallbackCenter = BoardCenter(target, Mathf.Clamp(highestY + 3f, 7f, 17f));
-        Vector3 firstTarget = firstPreview != null ? firstPreview.transform.position : fallbackCenter + Vector3.left * 1.5f;
-        Vector3 secondTarget = secondPreview != null ? secondPreview.transform.position : fallbackCenter + Vector3.right * 1.5f;
-        Color lightColor = new Color(1f, 0.74f, 0.28f, 0.96f);
+        if (pieceRoot == null) yield break;
+        int cellCount = Mathf.Min(4, pieceRoot.childCount);
+        if (cellCount == 0) yield break;
+
+        Transform[] cells = new Transform[cellCount];
+        for (int i = 0; i < cellCount; i++) cells[i] = pieceRoot.GetChild(i);
+
+        Color bandageColor = new Color(0.85f, 0.76f, 0.58f, 0.95f);
+        // 칸마다 위/좌하/우하 세 방향에서 붕대 모트가 모여든다.
+        Vector3[] directions = { Vector3.up * 3.4f, new Vector3(-2.6f, -2f, 0f), new Vector3(2.6f, -2f, 0f) };
 
         List<GameObject> motes = new List<GameObject>();
-        List<Vector3> starts = new List<Vector3>();
-        List<Vector3> ends = new List<Vector3>();
-        List<float> delays = new List<float>();
-        for (int targetIndex = 0; targetIndex < 2; targetIndex++)
+        List<Transform> moteTargets = new List<Transform>();
+        List<Vector3> moteStarts = new List<Vector3>();
+        List<float> moteDelays = new List<float>();
+        for (int c = 0; c < cellCount; c++)
         {
-            Vector3 destination = targetIndex == 0 ? firstTarget : secondTarget;
-            for (int i = 0; i < 8; i++)
+            if (cells[c] == null) continue;
+            for (int d = 0; d < directions.Length; d++)
             {
-                Vector3 start = source + new Vector3(Mathf.Sin(i * 2.1f) * 0.7f, Mathf.Cos(i * 1.7f) * 0.55f, -0.4f);
-                motes.Add(CreateGlow("MummyMovingLight", start, 0.34f + (i % 3) * 0.13f, lightColor, EffectSortingOrder + 5));
-                starts.Add(start);
-                ends.Add(destination);
-                delays.Add(targetIndex * 0.035f + i * 0.028f);
+                Vector3 start = cells[c].position + directions[d];
+                motes.Add(CreateGlow("MummyBandageMote", start, 0.5f, bandageColor, EffectSortingOrder + 5));
+                moteTargets.Add(cells[c]);
+                moteStarts.Add(start);
+                moteDelays.Add(c * 0.05f + d * 0.03f);
             }
         }
 
         float elapsed = 0f;
-        const float travelDuration = 0.88f;
-        while (elapsed < travelDuration)
+        const float creepDuration = 1.5f;
+        while (elapsed < creepDuration)
         {
             elapsed += Time.deltaTime;
             for (int i = 0; i < motes.Count; i++)
             {
-                if (motes[i] == null) continue;
-                float t = EaseInOut(Mathf.Clamp01((elapsed - delays[i]) / 0.64f));
-                float side = i % 2 == 0 ? 1f : -1f;
-                Vector3 control = (starts[i] + ends[i]) * 0.5f + new Vector3(side * (1.1f + (i % 4) * 0.25f), 2.8f + (i % 3) * 0.3f, 0f);
-                motes[i].transform.position = Bezier(starts[i], control, ends[i], t);
-                motes[i].transform.localScale = Vector3.one * Mathf.Lerp(0.22f, 0.62f, Mathf.Sin(t * Mathf.PI));
+                if (motes[i] == null || moteTargets[i] == null) continue;
+                float t = EaseInOut(Mathf.Clamp01((elapsed - moteDelays[i]) / (creepDuration - 0.1f)));
+                Vector3 end = moteTargets[i].position;
+                Vector3 control = (moteStarts[i] + end) * 0.5f + Vector3.up * 0.6f;
+                motes[i].transform.position = Bezier(moteStarts[i], control, end, t);
+                motes[i].transform.localScale = Vector3.one * Mathf.Lerp(0.5f, 0.18f, t);
             }
             yield return null;
         }
-
         foreach (GameObject mote in motes) Release(mote);
-        if (first != null) StartCoroutine(RevealMummyPreview(first, 1.05f));
-        if (second != null) StartCoroutine(RevealMummyPreview(second, 1.05f));
-        StartCoroutine(GlowBurst(firstTarget, lightColor, 2.2f, 0.4f));
-        StartCoroutine(GlowBurst(secondTarget, lightColor, 2.2f, 0.4f));
+
+        // 도착: 각 칸에 붕대를 감고 살짝 조여드는 펄스를 준다.
+        Vector3[] originalScales = new Vector3[cellCount];
+        for (int c = 0; c < cellCount; c++)
+        {
+            if (cells[c] == null) continue;
+            originalScales[c] = cells[c].localScale;
+            DecorateMummyBlock(cells[c].gameObject, true);
+        }
+
+        elapsed = 0f;
+        const float wrapDuration = 0.7f;
+        while (elapsed < wrapDuration)
+        {
+            elapsed += Time.deltaTime;
+            float pulse = 1f + Mathf.Sin(Mathf.Clamp01(elapsed / wrapDuration) * Mathf.PI) * 0.16f;
+            for (int c = 0; c < cellCount; c++)
+                if (cells[c] != null) cells[c].localScale = originalScales[c] * pulse;
+            yield return null;
+        }
+        for (int c = 0; c < cellCount; c++)
+            if (cells[c] != null) cells[c].localScale = originalScales[c];
     }
 
-    private IEnumerator MummyInstalledRoutine(Vector3 first, Vector3 second)
+    private IEnumerator GhostReflectRoutine(int sourcePlayer, int targetPlayer, Animator animator, Slider sourceGauge, Slider targetGauge)
     {
-        Color linenLight = new Color(1f, 0.72f, 0.3f, 0.96f);
-        StartCoroutine(GlowBurst(first, linenLight, 2.5f, 0.5f));
-        StartCoroutine(GlowBurst(second, linenLight, 2.5f, 0.5f));
-        yield return null;
+        float startSourceValue = sourceGauge != null ? sourceGauge.value : 0f;
+        float startTargetValue = targetGauge != null ? targetGauge.value : 0f;
+
+        Vector3 ownBoardCenter = BoardCenter(sourcePlayer, 9f);
+        Vector3 spawnPoint = animator != null ? animator.transform.position : ownBoardCenter;
+        spawnPoint.z = ownBoardCenter.z;
+        GameObject ghost = CreateSprite("GhostSiphon", ghostCourier, spawnPoint, 2.1f, EffectSortingOrder + 4, GhostColor);
+        if (ghost == null) yield break;
+        SpriteRenderer ghostRenderer = ghost.GetComponent<SpriteRenderer>();
+
+        // 1) 자기 그리드 주위를 한 바퀴 돈다.
+        float ownHalfWidth = (sourcePlayer == 1 ? Player1_TetrisBlock.width - Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.width - Player2_TetrisBlock.leftMostXAxis) * 0.5f;
+        Vector3 startOffset = spawnPoint - ownBoardCenter; startOffset.z = 0f;
+        float startAngle = Mathf.Atan2(startOffset.y, startOffset.x);
+        float startRadius = Mathf.Max(startOffset.magnitude, 0.01f);
+        float loopRadius = ownHalfWidth + 2.6f;
+        float sweep = Mathf.PI * 2.2f * (sourcePlayer == 1 ? 1f : -1f);
+
+        float elapsed = 0f;
+        const float loopDuration = 1.4f;
+        while (elapsed < loopDuration && ghost != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / loopDuration);
+            float angle = startAngle + sweep * EaseInOut(t);
+            float radius = Mathf.Lerp(startRadius, loopRadius, Mathf.Clamp01(t / 0.25f));
+            ghost.transform.position = ownBoardCenter + new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius * 0.6f, 0f);
+            yield return null;
+        }
+        if (ghost == null) yield break;
+
+        // 2) 자기 공격 게이지 옆에 도킹한다 (Overlay UI 좌표를 월드로 변환).
+        Vector3 sourceDock = GaugeWorldPosition(sourceGauge, ownBoardCenter);
+        yield return MoveSprite(ghost, ghost.transform.position, sourceDock, 0.5f);
+        if (ghost == null) yield break;
+
+        // 3) 게이지를 빨아먹는다: 점점 빨갛게 변하고, 게이지가 줄어든다.
+        elapsed = 0f;
+        const float drainDuration = 1.4f;
+        while (elapsed < drainDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = EaseOut(Mathf.Clamp01(elapsed / drainDuration));
+            if (ghostRenderer != null) ghostRenderer.color = Color.Lerp(GhostColor, GhostDrainedColor, t);
+            if (sourceGauge != null) sourceGauge.value = Mathf.Lerp(startSourceValue, 0f, t);
+            if (ghost != null) ghost.transform.localScale = Vector3.one * (1f + Mathf.Sin(elapsed * 9f) * 0.1f);
+            yield return null;
+        }
+        if (sourceGauge != null) sourceGauge.value = 0f;
+        if (ghost != null) ghost.transform.localScale = Vector3.one;
+        if (ghost == null) yield break;
+
+        // 4) 상대 그리드로 날아가 상대 공격 게이지 옆에 안착한다.
+        Vector3 targetBoardCenter = BoardCenter(targetPlayer, 9f);
+        Vector3 targetDock = GaugeWorldPosition(targetGauge, targetBoardCenter);
+        Vector3 travelStart = ghost.transform.position;
+        Vector3 travelControl = (travelStart + targetDock) * 0.5f + Vector3.up * 3.2f;
+        elapsed = 0f;
+        const float travelDuration = 1.2f;
+        while (elapsed < travelDuration && ghost != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = EaseInOut(Mathf.Clamp01(elapsed / travelDuration));
+            ghost.transform.position = Bezier(travelStart, travelControl, targetDock, t);
+            yield return null;
+        }
+        if (ghost == null) yield break;
+        ghost.transform.position = targetDock;
+
+        // 5) 게이지를 다시 뱉으며 색이 돌아오고, 상대 게이지가 그만큼 채워진다.
+        // targetGauge.value는 Ghost.cs가 이미 실제 값으로 갱신해 둔 상태이므로, 그 값을 "최종 목표"로 삼고
+        // 연출을 위해 잠깐 이전 값으로 되돌렸다가 다시 채워 올린다.
+        float finalTargetValue = targetGauge != null ? targetGauge.value : startTargetValue;
+        if (targetGauge != null) targetGauge.value = startTargetValue;
+        elapsed = 0f;
+        const float fillDuration = 1.1f;
+        while (elapsed < fillDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = EaseOut(Mathf.Clamp01(elapsed / fillDuration));
+            if (ghostRenderer != null) ghostRenderer.color = Color.Lerp(GhostDrainedColor, GhostColor, t);
+            if (targetGauge != null) targetGauge.value = Mathf.Lerp(startTargetValue, finalTargetValue, t);
+            yield return null;
+        }
+        if (targetGauge != null) targetGauge.value = finalTargetValue;
+
+        StartCoroutine(GlowBurst(targetDock, GhostColor, 2.4f, 0.32f));
+        if (ghost != null) StartCoroutine(FadeSpriteAndRelease(ghost, 0.25f));
+    }
+
+    private IEnumerator MoveSprite(GameObject sprite, Vector3 from, Vector3 to, float duration)
+    {
+        float elapsed = 0f;
+        while (elapsed < duration && sprite != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = EaseOut(Mathf.Clamp01(elapsed / duration));
+            sprite.transform.position = Vector3.Lerp(from, to, t);
+            yield return null;
+        }
+        if (sprite != null) sprite.transform.position = to;
+    }
+
+    private static Vector3 GaugeWorldPosition(Slider gauge, Vector3 fallback)
+    {
+        if (gauge == null || Camera.main == null) return fallback;
+        Vector3 screenPoint = gauge.transform.position;
+        float distance = Mathf.Abs(Camera.main.transform.position.z - fallback.z);
+        Vector3 world = Camera.main.ScreenToWorldPoint(new Vector3(screenPoint.x, screenPoint.y, distance));
+        return new Vector3(world.x, world.y, fallback.z);
     }
 
     private IEnumerator GhostCourierRoutine(int sourcePlayer, int targetPlayer, int rows, bool passive)
@@ -382,77 +535,6 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
             yield return null;
         }
         foreach (GameObject courier in couriers) Release(courier);
-    }
-
-    private PreviewVisual CapturePreview(GameObject preview)
-    {
-        if (preview == null) return null;
-        PreviewVisual visual = new PreviewVisual
-        {
-            root = preview,
-            renderers = preview.GetComponentsInChildren<SpriteRenderer>(true),
-            scale = preview.transform.localScale
-        };
-        visual.colors = new Color[visual.renderers.Length];
-        for (int i = 0; i < visual.renderers.Length; i++)
-        {
-            visual.colors[i] = visual.renderers[i].color;
-            SetSpriteAlpha(visual.renderers[i], 0f);
-        }
-        preview.transform.localScale = visual.scale * 0.18f;
-        return visual;
-    }
-
-    private IEnumerator RevealMummyPreview(PreviewVisual visual, float duration)
-    {
-        if (visual == null || visual.root == null) yield break;
-        float elapsed = 0f;
-        while (visual.root != null && elapsed < duration)
-        {
-            elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / duration);
-            float reveal = Mathf.Clamp01(t / 0.28f);
-            float overshoot = 1f + Mathf.Sin(reveal * Mathf.PI) * 0.22f;
-            float pulse = 0.72f + Mathf.Sin(t * 15f) * 0.2f;
-            visual.root.transform.localScale = visual.scale * Mathf.Lerp(0.18f, overshoot, EaseOut(reveal));
-            for (int i = 0; i < visual.renderers.Length; i++)
-            {
-                if (visual.renderers[i] == null) continue;
-                Color color = visual.colors[i];
-                color.a *= reveal * pulse;
-                visual.renderers[i].color = color;
-            }
-            yield return null;
-        }
-        if (visual.root != null) visual.root.transform.localScale = visual.scale;
-    }
-
-    private IEnumerator PulseDefenseGaugeUi(Transform gaugeUi)
-    {
-        if (gaugeUi == null) yield break;
-        Vector3 originalScale = gaugeUi.localScale;
-        UnityEngine.UI.Graphic[] graphics = gaugeUi.GetComponentsInChildren<UnityEngine.UI.Graphic>(true);
-        Color[] originalColors = new Color[graphics.Length];
-        for (int i = 0; i < graphics.Length; i++) originalColors[i] = graphics[i].color;
-
-        const float duration = 0.72f;
-        float elapsed = 0f;
-        while (gaugeUi != null && elapsed < duration)
-        {
-            elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / duration);
-            float pulse = Mathf.Sin(t * Mathf.PI);
-            gaugeUi.localScale = originalScale * (1f + pulse * 0.28f);
-            for (int i = 0; i < graphics.Length; i++)
-            {
-                if (graphics[i] == null) continue;
-                graphics[i].color = Color.Lerp(originalColors[i], new Color(0.45f, 0.95f, 1f, originalColors[i].a), pulse * 0.78f);
-            }
-            yield return null;
-        }
-        if (gaugeUi != null) gaugeUi.localScale = originalScale;
-        for (int i = 0; i < graphics.Length; i++)
-            if (graphics[i] != null) graphics[i].color = originalColors[i];
     }
 
     private IEnumerator GlowBurst(Vector3 position, Color color, float maximumSize, float duration)
