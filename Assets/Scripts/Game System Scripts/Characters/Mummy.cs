@@ -24,10 +24,18 @@ public class Mummy : MonoBehaviour
     int P2_original_bottom = 3;
     bool hasInitialized;
     private readonly List<GameObject> spawnedSkillBlocks = new List<GameObject>();
+    private MummySkillVFX skillVfx;
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
     private CharacterSkillPresentation Presentation => CharacterSkillPresentation.GetOrCreate(gameCharacter);
+
+    private void Awake()
+    {
+        Instance = this;
+        skillVfx = GetComponent<MummySkillVFX>();
+        if (skillVfx == null) skillVfx = gameObject.AddComponent<MummySkillVFX>();
+    }
 
     private void Start()
     {
@@ -49,6 +57,7 @@ public class Mummy : MonoBehaviour
     private void OnDestroy()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        if (Instance == this) Instance = null;
     }
 
     private void OnEnable()
@@ -75,6 +84,7 @@ public class Mummy : MonoBehaviour
         session.OnMummyActiveAbilityRequested += HandleMummyActiveAbilityRequested;
         session.OnMummyCaptureBlock += HandleMummyCaptureBlock;
         session.OnMummyDecorateInstalled += HandleMummyDecorateInstalled;
+        session.OnMummyActiveWarning += HandleMummyActiveWarning;
         session.OnMummyActiveExpired += HandleMummyActiveExpired;
     }
 
@@ -87,6 +97,7 @@ public class Mummy : MonoBehaviour
         subscribedSession.OnMummyActiveAbilityRequested -= HandleMummyActiveAbilityRequested;
         subscribedSession.OnMummyCaptureBlock -= HandleMummyCaptureBlock;
         subscribedSession.OnMummyDecorateInstalled -= HandleMummyDecorateInstalled;
+        subscribedSession.OnMummyActiveWarning -= HandleMummyActiveWarning;
         subscribedSession.OnMummyActiveExpired -= HandleMummyActiveExpired;
         subscribedSession = null;
     }
@@ -360,11 +371,36 @@ public class Mummy : MonoBehaviour
         // Stop movement only after a valid target has actually been acquired.
         if (ownTarget)
         {
-            if (lockedBlock1 != null) lockedBlock1.enabled = false;
-            if (lockedBlock2 != null) lockedBlock2.enabled = false;
+            if (lockedBlock1 != null)
+            {
+                lockedBlock1.enabled = false;
+                lockedBlock1.DestroyGhostPiece();
+            }
+            if (lockedBlock2 != null)
+            {
+                lockedBlock2.enabled = false;
+                lockedBlock2.DestroyGhostPiece();
+            }
         }
 
+        if (skillVfx != null)
+            yield return skillVfx.PlayComicIntro(target);
+
         yield return Presentation?.PlayMummyCapture(attacker, target, pieceRoot, attackerAnimator);
+
+        if (skillVfx != null)
+        {
+            yield return skillVfx.PlayEnsnare(
+                target,
+                pieceRoot,
+                Presentation?.PlayMummyCapturePulse(pieceRoot),
+                () => DecorateCapturedPiece(pieceRoot));
+        }
+        else
+        {
+            yield return Presentation?.PlayMummyCapturePulse(pieceRoot);
+            DecorateCapturedPiece(pieceRoot);
+        }
 
         if (!ownTarget)
         {
@@ -376,6 +412,17 @@ public class Mummy : MonoBehaviour
 
         if (target == 1) yield return LockCapturedPiece_Player1(spawner1, lockedBlock1);
         else yield return LockCapturedPiece_Player2(spawner2, lockedBlock2);
+    }
+
+    private void DecorateCapturedPiece(Transform pieceRoot)
+    {
+        if (pieceRoot == null) return;
+        int cellCount = Mathf.Min(4, pieceRoot.childCount);
+        for (int i = 0; i < cellCount; i++)
+        {
+            Transform cell = pieceRoot.GetChild(i);
+            if (cell != null) Presentation?.DecorateMummyBlock(cell.gameObject, false);
+        }
     }
 
     private IEnumerator LockCapturedPiece_Player1(Player1_TetrominoSpawner spawner, Player1_TetrisBlock tetrisBlock)
@@ -416,8 +463,13 @@ public class Mummy : MonoBehaviour
         Destroy(tetrisBlock.gameObject);
         Presentation?.PlayMummyLockImpact(1, lockCenter);
 
-        yield return WaitForTurns(1, ExpireTurnCount);
-        Session?.RPC_Mummy_ActiveExpired(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        yield return WaitForTurns(1, ExpireTurnCount - 1);
+        if (Session != null) Session.RPC_Mummy_ActiveWarning(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        else HandleMummyActiveWarning(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+
+        yield return WaitForTurns(1, 1);
+        if (Session != null) Session.RPC_Mummy_ActiveExpired(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        else HandleMummyActiveExpired(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
     }
 
     private IEnumerator LockCapturedPiece_Player2(Player2_TetrominoSpawner spawner, Player2_TetrisBlock tetrisBlock)
@@ -454,11 +506,30 @@ public class Mummy : MonoBehaviour
         Destroy(tetrisBlock.gameObject);
         Presentation?.PlayMummyLockImpact(2, lockCenter);
 
-        yield return WaitForTurns(2, ExpireTurnCount);
-        Session?.RPC_Mummy_ActiveExpired(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        yield return WaitForTurns(2, ExpireTurnCount - 1);
+        if (Session != null) Session.RPC_Mummy_ActiveWarning(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        else HandleMummyActiveWarning(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+
+        yield return WaitForTurns(2, 1);
+        if (Session != null) Session.RPC_Mummy_ActiveExpired(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        else HandleMummyActiveExpired(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
     }
 
     private const int ExpireTurnCount = 3;
+
+    void HandleMummyActiveWarning(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3)
+    {
+        Transform[,] grid = target == 1 ? Player1_TetrisBlock.grid_1 : Player2_TetrisBlock.grid_2;
+        if (grid == null) return;
+
+        skillVfx?.PlayExpiryWarning(new[]
+        {
+            grid[x0, y0],
+            grid[x1, y1],
+            grid[x2, y2],
+            grid[x3, y3]
+        });
+    }
 
     void HandleMummyActiveExpired(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3)
     {

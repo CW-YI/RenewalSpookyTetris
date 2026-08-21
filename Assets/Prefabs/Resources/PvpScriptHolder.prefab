@@ -205,6 +205,7 @@ GameObject:
   m_Component:
   - component: {fileID: 4242568229160545665}
   - component: {fileID: 7778850346774374453}
+  - component: {fileID: 7352719461826349001}
   - component: {fileID: 2286983439840513473}
   m_Layer: 0
   m_Name: Mummy
@@ -247,6 +248,43 @@ MonoBehaviour:
     type: 3}
   warning_Block: {fileID: 4449029551633178325, guid: 73cda5b56b343df44b98a92884e094eb,
     type: 3}
+--- !u!114 &7352719461826349001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3754523200872412162}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c91a4e44a2f4c89a9427112f8c1bd65, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  emphasisSprites:
+  - {fileID: -3483434352632829442, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 1622828674528875507, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 8464845874752702271, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -903145830050447146, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -7342628163143335732, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 8727592047200287185, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 1338636847867822678, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -952448506632139664, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 1792698220314557710, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -284289657813752357, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -8622511628115209716, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -6711124253116244866, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 7278273072672516822, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -6931653066138895763, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 1415454805703725905, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -6334970460098542255, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 1334830140353075990, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -1135857697407113292, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -6437079034665687968, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 4051396021740282724, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -7845592901228459476, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 2661690079499383270, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -7428381590657115464, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 4973376727515566370, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
 --- !u!114 &2286983439840513473
 MonoBehaviour:
   m_ObjectHideFlags: 0

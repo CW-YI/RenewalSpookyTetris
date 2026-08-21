@@ -99,6 +99,7 @@ public class SessionSync : NetworkBehaviour
     public event Action<int> OnMummyActiveAbilityRequested;
     public event Action<int, int> OnMummyCaptureBlock;
     public event Action<int, int, int, int, int, int, int, int, int> OnMummyDecorateInstalled;
+    public event Action<int, int, int, int, int, int, int, int, int> OnMummyActiveWarning;
     public event Action<int, int, int, int, int, int, int, int, int> OnMummyActiveExpired;
 
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_SetBoolAsTrueP1() => OnMummySetBoolAsTrueP1?.Invoke();
@@ -107,6 +108,7 @@ public class SessionSync : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_ActiveAbilityRequested(int player) => OnMummyActiveAbilityRequested?.Invoke(player);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_CaptureBlock(int attacker, int target) => OnMummyCaptureBlock?.Invoke(attacker, target);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_DecorateInstalled(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3) => OnMummyDecorateInstalled?.Invoke(target, x0, y0, x1, y1, x2, y2, x3, y3);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_ActiveWarning(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3) => OnMummyActiveWarning?.Invoke(target, x0, y0, x1, y1, x2, y2, x3, y3);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_ActiveExpired(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3) => OnMummyActiveExpired?.Invoke(target, x0, y0, x1, y1, x2, y2, x3, y3);
     #endregion
 

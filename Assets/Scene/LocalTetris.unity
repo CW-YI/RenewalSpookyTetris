@@ -5106,6 +5106,7 @@ GameObject:
   - component: {fileID: 791506522}
   - component: {fileID: 791506524}
   - component: {fileID: 791506523}
+  - component: {fileID: 791506525}
   m_Layer: 0
   m_Name: Mummy
   m_TagString: Untagged
@@ -5158,6 +5159,20 @@ MonoBehaviour:
   startGameMatch: {fileID: 819473716}
   animator_p1: {fileID: 470286806}
   animator_p2: {fileID: 654826296}
+--- !u!114 &791506525
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 791506521}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c91a4e44a2f4c89a9427112f8c1bd65, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  emphasisSprites:
+  - {fileID: -3483434352632829442, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
 --- !u!1 &816615698
 GameObject:
   m_ObjectHideFlags: 0

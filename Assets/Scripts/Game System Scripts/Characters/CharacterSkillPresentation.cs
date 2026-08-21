@@ -58,7 +58,12 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
     public IEnumerator PlayMummyCapture(int attacker, int target, Transform pieceRoot, Animator attackerAnimator)
     {
         TriggerCharacter(attackerAnimator, MummyColor);
-        yield return StartCoroutine(MummyCaptureVisualRoutine(pieceRoot));
+        yield return StartCoroutine(MummyCaptureLightRoutine(pieceRoot));
+    }
+
+    public IEnumerator PlayMummyCapturePulse(Transform pieceRoot)
+    {
+        yield return StartCoroutine(MummyCapturePulseRoutine(pieceRoot));
     }
 
     public void PlayMummyLockImpact(int target, Vector3 position)
@@ -73,7 +78,7 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
 
         // Older versions added the mummy image as a child overlay. Replace the
         // block's real renderer instead so the installed cell actually uses the
-        // mummy-block sprite from the prefab.
+        // configured mummy-block sprite.
         Transform existingOverlay = block.transform.Find(MummyOverlayName);
         if (existingOverlay != null)
         {
@@ -185,7 +190,7 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
         }
     }
 
-    private IEnumerator MummyCaptureVisualRoutine(Transform pieceRoot)
+    private IEnumerator MummyCaptureLightRoutine(Transform pieceRoot)
     {
         if (pieceRoot == null) yield break;
         int cellCount = Mathf.Min(4, pieceRoot.childCount);
@@ -232,28 +237,47 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
             yield return null;
         }
         foreach (GameObject mote in motes) Release(mote);
+    }
 
-        // 도착: 각 칸에 붕대를 감고 살짝 조여드는 펄스를 준다.
+    private IEnumerator MummyCapturePulseRoutine(Transform pieceRoot)
+    {
+        if (pieceRoot == null) yield break;
+        int cellCount = Mathf.Min(4, pieceRoot.childCount);
+        if (cellCount == 0) yield break;
+
+        Transform[] cells = new Transform[cellCount];
         Vector3[] originalScales = new Vector3[cellCount];
+        SpriteRenderer[] renderers = new SpriteRenderer[cellCount];
+        Color[] originalColors = new Color[cellCount];
         for (int c = 0; c < cellCount; c++)
         {
+            cells[c] = pieceRoot.GetChild(c);
             if (cells[c] == null) continue;
             originalScales[c] = cells[c].localScale;
-            DecorateMummyBlock(cells[c].gameObject, true);
+            renderers[c] = cells[c].GetComponent<SpriteRenderer>();
+            if (renderers[c] == null) renderers[c] = cells[c].GetComponentInChildren<SpriteRenderer>(true);
+            if (renderers[c] != null) originalColors[c] = renderers[c].color;
         }
 
-        elapsed = 0f;
+        float elapsed = 0f;
         const float wrapDuration = 0.7f;
         while (elapsed < wrapDuration)
         {
             elapsed += Time.deltaTime;
             float pulse = 1f + Mathf.Sin(Mathf.Clamp01(elapsed / wrapDuration) * Mathf.PI) * 0.16f;
+            float whiten = EaseInOut(Mathf.Clamp01(elapsed / (wrapDuration * 0.82f)));
             for (int c = 0; c < cellCount; c++)
+            {
                 if (cells[c] != null) cells[c].localScale = originalScales[c] * pulse;
+                if (renderers[c] != null) renderers[c].color = Color.Lerp(originalColors[c], Color.white, whiten);
+            }
             yield return null;
         }
         for (int c = 0; c < cellCount; c++)
+        {
             if (cells[c] != null) cells[c].localScale = originalScales[c];
+            if (renderers[c] != null) renderers[c].color = Color.white;
+        }
     }
 
     private IEnumerator GhostReflectRoutine(int sourcePlayer, int targetPlayer, Animator animator, Slider sourceGauge, Slider targetGauge)
