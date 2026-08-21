@@ -24,9 +24,13 @@ public class Ghost : MonoBehaviour
     private SessionSync subscribedSession;
     private bool initialized;
     private CharacterSkillPresentation Presentation => CharacterSkillPresentation.GetOrCreate(gameCharacter);
+    private GhostSkillVFX skillVfx;
 
     private void Awake()
     {
+        skillVfx = GetComponent<GhostSkillVFX>();
+        if (skillVfx == null) skillVfx = gameObject.AddComponent<GhostSkillVFX>();
+
         gameCharacter.player2_currentSkillGauge = 0f;
         gameCharacter.player1_currentSkillGauge = 0f;
 
@@ -297,7 +301,7 @@ public class Ghost : MonoBehaviour
     }
     void HandleUseSkillOnPlayer2(int rows)
     {
-        Presentation?.PlayGhostReflect(1, rows, animator_p1, pvpLineController.P1_trash_gauge, pvpLineController.P2_trash_gauge);
+        skillVfx?.PlayActive(1, rows, animator_p1, pvpLineController.P1_trash_gauge, pvpLineController.P2_trash_gauge);
         pvpLineController.rowsToAddPlayer1 = Mathf.Max(0, pvpLineController.rowsToAddPlayer1 - rows);
         pvpLineController.rowsToAddPlayer2 += rows;
         gameCharacter.ConsumeSkillGauge(1);
@@ -334,7 +338,7 @@ public class Ghost : MonoBehaviour
 
     void HandleUseSkillOnPlayer1(int rows)
     {
-        Presentation?.PlayGhostReflect(2, rows, animator_p2, pvpLineController.P2_trash_gauge, pvpLineController.P1_trash_gauge);
+        skillVfx?.PlayActive(2, rows, animator_p2, pvpLineController.P2_trash_gauge, pvpLineController.P1_trash_gauge);
         pvpLineController.rowsToAddPlayer2 = Mathf.Max(0, pvpLineController.rowsToAddPlayer2 - rows);
         pvpLineController.rowsToAddPlayer1 += rows;
         gameCharacter.ConsumeSkillGauge(2);

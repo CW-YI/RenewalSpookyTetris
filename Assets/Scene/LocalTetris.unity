@@ -9081,6 +9081,7 @@ GameObject:
   - component: {fileID: 1504595074}
   - component: {fileID: 1504595076}
   - component: {fileID: 1504595075}
+  - component: {fileID: 1504595077}
   m_Layer: 0
   m_Name: Ghost
   m_TagString: Untagged
@@ -9132,6 +9133,23 @@ MonoBehaviour:
   gameCharacter: {fileID: 1822916217}
   animator_p1: {fileID: 2022092167}
   animator_p2: {fileID: 435466177}
+--- !u!114 &1504595077
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1504595073}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6d29f945c6f74d5d8e74f5c9b8b08f21, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  ghostAnimationFrames:
+  - {fileID: -2026020391342918389, guid: a4fb9ee59379d1a4c91170fbaaffeb4f, type: 3}
+  - {fileID: -4046441587853509397, guid: a4fb9ee59379d1a4c91170fbaaffeb4f, type: 3}
+  - {fileID: -1761481561188157962, guid: a4fb9ee59379d1a4c91170fbaaffeb4f, type: 3}
+  - {fileID: -7912220381232766246, guid: a4fb9ee59379d1a4c91170fbaaffeb4f, type: 3}
 --- !u!1 &1510103663
 GameObject:
   m_ObjectHideFlags: 0
