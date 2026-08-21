@@ -93,15 +93,22 @@ public class PuppeteerSkillVFX : MonoBehaviour
         Vector3 anchor = GetControlBarAnchor(player);
         Vector3 restScale = GetControllerBarRestScale();
         SpriteRenderer controllerBar = CreateControllerBar(anchor);
-        Vector3[] threadOrigins = GetControllerThreadOrigins(anchor);
         List<BlockVisual> visuals = new List<BlockVisual>();
         for (int i = 0; i < 4; i++) visuals.Add(CreateBlockVisual(blocks[i], sources[i], destinations[i]));
 
+        // 실이 항상 막대의 "현재" 모서리 위치를 따라가도록, 고정된 anchor 대신 막대의 실시간
+        // 위치(부유 효과로 계속 움직임)를 기준으로 매번 다시 계산한다.
+        Vector3[] CurrentThreadOrigins() => GetControllerThreadOrigins(controllerBar != null ? controllerBar.transform.position : anchor);
+
         yield return PopControllerBarIn(controllerBar, restScale);
+
+        // 정적으로 멈춰있지 않도록, 막대가 자리를 잡은 뒤부터는 은은하게 둥둥 떠다니는 부유 효과를 준다.
+        Coroutine bobRoutine = StartCoroutine(BobControllerBar(controllerBar, anchor));
 
         // 실은 막대가 실제로 나타난 뒤에 만든다. 미리 만들어두면 막대가 팝인하기 전에도
         // 길이 0짜리 실이 anchor 자리에 점처럼 찍혀 보이는 문제가 있었다.
         List<LineRenderer> captureThreads = new List<LineRenderer>();
+        Vector3[] threadOrigins = CurrentThreadOrigins();
         for (int i = 0; i < 4; i++)
         {
             // 빨간 실은 마리오네트 막대와 연결된 것만 존재해야 하므로, 잡고 있는 블록으로 이어지는
@@ -112,15 +119,17 @@ public class PuppeteerSkillVFX : MonoBehaviour
             captureThreads.Add(capture);
         }
 
-        // 실이 낚아채듯 짧게 조각에 달라붙는다 (예전보다 훨씬 짧게 스냅).
+        // 실이 낚아채듯 짧게 조각에 달라붙는다 (예전보다 훨씬 짧게 스냅). 현재 블록과 연결될 때도
+        // 굴곡 없이 직선으로 이어지도록 tension을 낮게 고정한다.
         float elapsed = 0f;
         const float captureDuration = 0.16f;
         while (elapsed < captureDuration)
         {
             elapsed += Time.deltaTime;
             float t = EaseOut(Mathf.Clamp01(elapsed / captureDuration));
+            threadOrigins = CurrentThreadOrigins();
             for (int i = 0; i < captureThreads.Count; i++)
-                SetCurvedThread(captureThreads[i], threadOrigins[i], Vector3.Lerp(threadOrigins[i], sources[i], t), t, elapsed * 24f + i);
+                SetCurvedThread(captureThreads[i], threadOrigins[i], Vector3.Lerp(threadOrigins[i], sources[i], t), 0.12f, elapsed * 24f + i);
             yield return null;
         }
 
@@ -145,7 +154,8 @@ public class PuppeteerSkillVFX : MonoBehaviour
                 }
                 // 블록을 꽂는 순간에는 실이 살랑거리며 물결치는 대신 팽팽한 직선에 가깝게 보이도록
                 // tension을 크게 낮춘다(구불거리는 굴곡이 적어짐).
-                SetCurvedThread(captureThreads[i], threadOrigins[i], point, 0.12f, elapsed * 31f + i);
+                Vector3 liveOrigin = controllerBar != null ? GetControllerThreadOrigins(controllerBar.transform.position)[i] : threadOrigins[i];
+                SetCurvedThread(captureThreads[i], liveOrigin, point, 0.12f, elapsed * 31f + i);
                 yield return null;
             }
 
@@ -160,6 +170,8 @@ public class PuppeteerSkillVFX : MonoBehaviour
         // Resolve a completed row the moment the final sewn block becomes visible, animating the
         // cleared cells left-to-right just like a normal line clear instead of popping instantly.
         if (onComplete != null) yield return StartCoroutine(onComplete());
+
+        if (bobRoutine != null) StopCoroutine(bobRoutine);
 
         // 실이 완전히 사라진 뒤에야 막대가 투명해지기 시작하도록 순서대로 재생한다(동시에 재생하지 않음).
         yield return FadeLines(0.4f, captureThreads, new List<LineRenderer>(), null);
@@ -407,6 +419,28 @@ public class PuppeteerSkillVFX : MonoBehaviour
         {
             controllerBar.transform.localScale = restScale;
             controllerBar.color = Color.white;
+        }
+    }
+
+    private const float BobAmplitude = 0.16f;
+    private const float BobSpeed = 1.8f;
+    private const float BobTiltDegrees = 2.2f;
+
+    // 막대가 자리를 잡은 뒤 완전히 멈춰 정적으로 보이지 않도록, 위아래/좌우로 은은하게 둥둥 뜨며
+    // 살짝 기울어지는 부유 효과를 계속 재생한다. 실은 이 위치를 실시간으로 따라간다.
+    private IEnumerator BobControllerBar(SpriteRenderer controllerBar, Vector3 anchor)
+    {
+        if (controllerBar == null) yield break;
+        float seed = Random.Range(0f, 100f);
+        while (controllerBar != null)
+        {
+            float time = Time.time;
+            float bobY = Mathf.Sin(time * BobSpeed + seed) * BobAmplitude;
+            float bobX = Mathf.Sin(time * BobSpeed * 0.6f + seed * 1.7f) * BobAmplitude * 0.35f;
+            float tilt = Mathf.Sin(time * BobSpeed * 0.8f + seed * 0.5f) * BobTiltDegrees;
+            controllerBar.transform.position = anchor + new Vector3(bobX, bobY, 0f);
+            controllerBar.transform.rotation = Quaternion.Euler(0f, 0f, tilt);
+            yield return null;
         }
     }
 
