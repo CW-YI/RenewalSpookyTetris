@@ -179,6 +179,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     private PvPLineController lineController;
     private Player1_TetrominoSpawner playerSpawner;
+    private Player2_TetrominoSpawner player2Spawner;
     private StartGameMatch startGameMatch;
     private GameCharacter gameCharacter;
     private PvECharacterSkillController characterSkillController;
@@ -268,6 +269,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         Instance = this;
         lineController = FindAnyObjectByType<PvPLineController>();
         playerSpawner = FindAnyObjectByType<Player1_TetrominoSpawner>(FindObjectsInactive.Include);
+        player2Spawner = FindAnyObjectByType<Player2_TetrominoSpawner>(FindObjectsInactive.Include);
         startGameMatch = FindAnyObjectByType<StartGameMatch>();
         gameCharacter = FindAnyObjectByType<GameCharacter>();
         characterSkillController = gameObject.AddComponent<PvECharacterSkillController>();
@@ -357,6 +359,12 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     private void ConfigurePvEBattleLayout()
     {
+        if (player2Spawner != null)
+        {
+            player2Spawner.ClearAllVisuals();
+            player2Spawner.enabled = false;
+        }
+
         string[] p2OnlyObjects = { "P2Background", "P2UI", "P2Select", "P2Ready" };
         foreach (string objectName in p2OnlyObjects)
         {
