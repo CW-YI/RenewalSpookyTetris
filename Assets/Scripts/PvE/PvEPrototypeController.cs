@@ -65,15 +65,59 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     private static readonly MonsterDefinition[] Monsters =
     {
-        new MonsterDefinition("창귀", "HOLD 봉인 / 다음 3블록 무작위", 120, 12f, 1, MonsterEffect.RandomNext, new Color(0.26f, 0.48f, 0.58f)),
-        new MonsterDefinition("도깨비", "다음 3블록 회전 봉인", 190, 11f, 1, MonsterEffect.RotationLock, new Color(0.72f, 0.32f, 0.18f)),
-        new MonsterDefinition("구미호", "HOLD·하드드롭 또는 좌우 조작 교환", 260, 10f, 1, MonsterEffect.GumihoCycle, new Color(0.72f, 0.35f, 0.72f)),
-        new MonsterDefinition("장산범", "제거 불가 쓰레기 줄 / 중간보스 패턴 모방", 560, 8f, 1, MonsterEffect.BossCycle, new Color(0.78f, 0.74f, 0.66f), true),
+        new MonsterDefinition("창귀", "HOLD 봉인 / 다음 3블록 무작위", 450, 20f, 1, MonsterEffect.RandomNext, new Color(0.26f, 0.48f, 0.58f)),
+        new MonsterDefinition("도깨비", "다음 3블록 회전 봉인", 650, 18f, 1, MonsterEffect.RotationLock, new Color(0.72f, 0.32f, 0.18f)),
+        new MonsterDefinition("구미호", "HOLD·하드드롭 또는 좌우 조작 교환", 850, 18f, 1, MonsterEffect.GumihoCycle, new Color(0.72f, 0.35f, 0.72f)),
+        new MonsterDefinition("장산범", "제거 불가 쓰레기 줄 / 중간보스 패턴 모방", 1800, 16f, 1, MonsterEffect.BossCycle, new Color(0.78f, 0.74f, 0.66f), true),
     };
 
-    private const float BaseGarbageInterval = 12f;
+    private static readonly string[] MonsterHpSkinPaths =
+    {
+        "PvE/HealthBars/ChangguiHpSkin",
+        "PvE/HealthBars/DokkaebiHpSkin",
+        "PvE/HealthBars/GumihoHpSkin",
+        "PvE/HealthBars/JangsanbeomHpSkin",
+    };
+
+    private static readonly Color[] MonsterHpFillColors =
+    {
+        new Color(0.12f, 0.94f, 0.83f, 1f),
+        new Color(1f, 0.46f, 0.08f, 1f),
+        new Color(0.95f, 0.2f, 0.64f, 1f),
+        new Color(0.88f, 0.055f, 0.1f, 1f),
+    };
+
+    private static readonly Color[] MonsterHpGrooveColors =
+    {
+        new Color(0.015f, 0.055f, 0.075f, 0.98f),
+        new Color(0.09f, 0.035f, 0.012f, 0.98f),
+        new Color(0.075f, 0.012f, 0.09f, 0.98f),
+        new Color(0.045f, 0.008f, 0.012f, 0.98f),
+    };
+
+    // Each illustrated frame has a differently sized painted gauge. The solid
+    // groove covers that artwork completely so only the runtime HP color shows.
+    private static readonly Vector2[] MonsterHpGrooveSizes =
+    {
+        new Vector2(58f, 324f),
+        new Vector2(58f, 382f),
+        new Vector2(58f, 388f),
+        new Vector2(58f, 365f),
+    };
+
+    private static readonly Vector2[] MonsterHpGrooveOffsets =
+    {
+        new Vector2(0f, -4f),
+        new Vector2(0f, 1f),
+        new Vector2(0f, -8f),
+        new Vector2(0f, -3f),
+    };
+
+    private const float FirstAttackDelay = 3f;
+    private const float BaseGarbageInterval = 15f;
     private const float DokkaebiGarbageIntervalMultiplier = 0.8f;
-    private const float BossGarbageInterval = 8f;
+    private const float BossGarbageInterval = 16f;
+    private const float EnragedBossGarbageInterval = 12f;
 
     private int stageIndex;
     private int currentHp;
@@ -137,6 +181,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private Player1_TetrominoSpawner playerSpawner;
     private StartGameMatch startGameMatch;
     private GameCharacter gameCharacter;
+    private PvECharacterSkillController characterSkillController;
 
     private Canvas overlayCanvas;
     private Image monsterPortrait;
@@ -147,9 +192,14 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private Animator activeMonsterAnimator;
     private Coroutine monsterAnimationCoroutine;
     private string activeJangsanbeomIdleState;
+    private Image monsterHpShadow;
     private Image monsterHpFrame;
     private Image monsterHpFill;
-    private GameObject bossHpOrnaments;
+    private GameObject monsterSimpleHpRoot;
+    private Image monsterSimpleHpGroove;
+    private Image monsterSimpleHpFill;
+    private readonly Sprite[] monsterHpSkins = new Sprite[4];
+    private int appliedMonsterHpSkinIndex = -1;
     private GameObject debuffFxRoot;
     private GameObject debuffPipRoot;
     private Image[] debuffEdges;
@@ -162,6 +212,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     public bool IsBattleActive => !battleEnded && !stageTransitioning && Time.time >= combatUnlockTime;
     public bool IsBossStage => Monsters[stageIndex].IsBoss;
+    public bool HasAnimatedMonsterRig => activeMonsterRig != null;
     public int PendingGarbageRows => pendingGarbageRows;
     public int LastMonsterAttackPower => lastMonsterAttackPower;
     public static bool IsHorizontalInputReversed => IsDebuffActive(PlayerDebuff.ReverseControls);
@@ -219,6 +270,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         playerSpawner = FindAnyObjectByType<Player1_TetrominoSpawner>(FindObjectsInactive.Include);
         startGameMatch = FindAnyObjectByType<StartGameMatch>();
         gameCharacter = FindAnyObjectByType<GameCharacter>();
+        characterSkillController = gameObject.AddComponent<PvECharacterSkillController>();
         unremoveableGarbagePrefab = Resources.Load<GameObject>("Unremoveable Block");
         dokkaebiPadlockSprite = Resources.Load<Sprite>("PvE/Effects/DokkaebiPadlock");
         changguiHoldSealSprite = LoadUiEffectSprite("PvE/Effects/Concepts/ChangguiHoldSeal");
@@ -268,8 +320,12 @@ public sealed class PvEPrototypeController : MonoBehaviour
         if (!IsBattleActive || startGameMatch == null || !startGameMatch.gameStarted) return;
         if (sealPlacementsRemaining > 0) return;
 
-        secondsUntilAttack -= Time.deltaTime;
         secondsUntilGarbage -= Time.deltaTime;
+
+        // A new control debuff does not cool down while the previous effect is
+        // still consuming pieces. This keeps longer battles from stacking skills.
+        if (!HasOngoingMonsterSkillEffect)
+            secondsUntilAttack -= Time.deltaTime;
 
         if (secondsUntilGarbage <= 0f)
         {
@@ -278,7 +334,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
             secondsUntilGarbage = CurrentGarbageInterval;
         }
 
-        if (secondsUntilAttack <= 0f && !attackPending)
+        if (secondsUntilAttack <= 0f && !attackPending && !HasOngoingMonsterSkillEffect)
         {
             attackPending = true;
             int expectedStage = stageIndex;
@@ -349,7 +405,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         MonsterDefinition monster = Monsters[stageIndex];
         currentHp = monster.MaxHp;
         currentBreak = MaxBreakGauge;
-        secondsUntilAttack = CurrentAttackInterval;
+        secondsUntilAttack = CurrentAttackInterval + FirstAttackDelay;
         secondsUntilGarbage = CurrentGarbageInterval;
         bossPatternIndex = 0;
         pendingGarbageRows = 0;
@@ -379,10 +435,14 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
         if (monsterPortrait == null) return;
 
+        monsterPortrait.sprite = null;
+        monsterPortrait.color = Color.clear;
+        if (TrySpawnAnimatedMonster(stageIndex)) return;
+
+        // 리그 임포트에 문제가 생겼을 때만 기존 창귀 정적 이미지를 대체재로 사용한다.
         Sprite portraitSprite = stageIndex == 0 ? LoadChangguiSprite() : null;
         monsterPortrait.sprite = portraitSprite;
         monsterPortrait.color = portraitSprite != null ? Color.white : Color.clear;
-        if (portraitSprite == null) TrySpawnAnimatedMonster(stageIndex);
     }
 
     private Sprite LoadChangguiSprite()
@@ -406,7 +466,13 @@ public sealed class PvEPrototypeController : MonoBehaviour
         string controllerPath;
         string idleState;
 
-        if (index == 1)
+        if (index == 0)
+        {
+            resourcePath = "PvE/MonsterRigs/Changgui/changgui_rig_unity";
+            controllerPath = "PvE/MonsterRigs/Changgui/changgui_animator";
+            idleState = "changgui_idle";
+        }
+        else if (index == 1)
         {
             resourcePath = "PvE/MonsterRigs/Dokkaebi/dokkaebi_rig_unity";
             controllerPath = "PvE/MonsterRigs/Dokkaebi/dokkaebi_animator";
@@ -486,7 +552,10 @@ public sealed class PvEPrototypeController : MonoBehaviour
         Vector3 targetAnchor;
         if (camera != null)
         {
-            Vector3 viewportAnchor = camera.ViewportToWorldPoint(new Vector3(0.72f, 0.22f, Mathf.Abs(camera.transform.position.z)));
+            // 창귀 리그는 뒤의 호랑이까지 포함되어 가로 폭이 넓으므로
+            // 다른 몬스터보다 조금 왼쪽에 배치해 세로 HP UI와 겹치지 않게 한다.
+            float viewportX = stageIndex == 0 ? 0.66f : 0.72f;
+            Vector3 viewportAnchor = camera.ViewportToWorldPoint(new Vector3(viewportX, 0.22f, Mathf.Abs(camera.transform.position.z)));
             targetAnchor = new Vector3(viewportAnchor.x, viewportAnchor.y, 0f);
         }
         else
@@ -517,7 +586,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         {
             MonsterDefinition monster = Monsters[stageIndex];
             if (monster.IsBoss && currentHp <= monster.MaxHp / 2)
-                return Mathf.Max(5f, monster.AttackInterval - 1.5f);
+                return Mathf.Max(5f, monster.AttackInterval - 3f);
             return monster.AttackInterval;
         }
     }
@@ -526,12 +595,20 @@ public sealed class PvEPrototypeController : MonoBehaviour
     {
         get
         {
-            if (Monsters[stageIndex].IsBoss) return BossGarbageInterval;
+            if (Monsters[stageIndex].IsBoss)
+                return currentHp <= Monsters[stageIndex].MaxHp / 2
+                    ? EnragedBossGarbageInterval
+                    : BossGarbageInterval;
             return stageIndex == 1
                 ? BaseGarbageInterval * DokkaebiGarbageIntervalMultiplier
                 : BaseGarbageInterval;
         }
     }
+
+    private bool HasOngoingMonsterSkillEffect =>
+        randomizedSpawnsRemaining > 0
+        || activeDebuff != PlayerDebuff.None
+        || pendingDebuff != PlayerDebuff.None;
 
     private int MaxBreakGauge => Monsters[stageIndex].IsBoss ? 6 : 3;
 
@@ -573,7 +650,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
     {
         if (battleEnded || stageTransitioning || rows <= 0) return;
 
-        gameCharacter?.AddSkillGauge(1, rows);
+        characterSkillController?.AddLineClearGauge(rows);
         int baseDamage = CalculateLineDamage(rows);
         int combo = Mathf.Max(0, Player1_TetrisBlock.comboCounter - 1);
         float comboMultiplier = 1f + Mathf.Min(combo, 5) * 0.1f;
@@ -758,7 +835,14 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
         string skillState;
         string idleState;
-        if (stageIndex == 1)
+        float returnDelay = 2f;
+        if (stageIndex == 0)
+        {
+            skillState = "changgui_atk";
+            idleState = "changgui_idle";
+            returnDelay = 1f;
+        }
+        else if (stageIndex == 1)
         {
             skillState = "dokkaebi_atk";
             idleState = "dokkaebi_idle";
@@ -775,7 +859,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
         if (monsterAnimationCoroutine != null) StopCoroutine(monsterAnimationCoroutine);
         activeMonsterAnimator.Play(skillState, 0, 0f);
-        monsterAnimationCoroutine = StartCoroutine(ReturnMonsterToIdle(activeMonsterAnimator, idleState));
+        monsterAnimationCoroutine = StartCoroutine(ReturnMonsterToIdle(activeMonsterAnimator, idleState, returnDelay));
     }
 
     private void PlayJangsanbeomSkill(MonsterEffect effect)
@@ -846,9 +930,9 @@ public sealed class PvEPrototypeController : MonoBehaviour
         monsterAnimationCoroutine = null;
     }
 
-    private IEnumerator ReturnMonsterToIdle(Animator expectedAnimator, string idleState)
+    private IEnumerator ReturnMonsterToIdle(Animator expectedAnimator, string idleState, float delay = 2f)
     {
-        yield return new WaitForSeconds(2f);
+        yield return new WaitForSeconds(delay);
         if (expectedAnimator != null && expectedAnimator == activeMonsterAnimator)
             expectedAnimator.Play(idleState, 0, 0f);
         monsterAnimationCoroutine = null;
@@ -1034,6 +1118,13 @@ public sealed class PvEPrototypeController : MonoBehaviour
         pendingGarbageRows += Mathf.Max(0, rows);
     }
 
+    public void AddStartingGarbageRows(int rows)
+    {
+        if (!PvEMode.IsActive || rows <= 0) return;
+        Player1_TetrisBlock.EnsureGridInitialized();
+        AddGarbageRows(rows);
+    }
+
     public int CancelPendingGarbageRows(int maximumRows)
     {
         if (!IsBattleActive || maximumRows <= 0) return 0;
@@ -1195,8 +1286,27 @@ public sealed class PvEPrototypeController : MonoBehaviour
         if (overlayCanvas == null || startGameMatch == null) yield break;
 
         overlayCanvas.enabled = false;
-        while (!startGameMatch.gameStarted) yield return null;
+        while (!startGameMatch.gameStarted)
+        {
+            ApplyInitialPvEVersusOpponent();
+            yield return null;
+        }
         overlayCanvas.enabled = true;
+    }
+
+    private void ApplyInitialPvEVersusOpponent()
+    {
+        if (startGameMatch == null || startGameMatch.VsPlayer2object == null) return;
+
+        bool useStaticOpponentImage = activeMonsterRig == null;
+        startGameMatch.VsPlayer2object.SetActive(useStaticOpponentImage);
+        if (!useStaticOpponentImage || startGameMatch.VsPlayer2 == null) return;
+
+        Sprite opponentSprite = LoadChangguiSprite();
+        if (opponentSprite == null) return;
+        startGameMatch.VsPlayer2.sprite = opponentSprite;
+        startGameMatch.VsPlayer2.preserveAspect = true;
+        startGameMatch.VsPlayer2.color = Color.white;
     }
 
     private IEnumerator PlayStageVersus()
@@ -1259,7 +1369,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
         switch (index)
         {
             case 0:
-                return LoadChangguiSprite();
+                // 창귀는 전투와 VS 화면 모두 새 애니메이션 리그를 그대로 사용한다.
+                return null;
             case 1:
                 if (dokkaebiVersusSprite == null)
                     dokkaebiVersusSprite = Resources.Load<Sprite>("PvE/Monsters/DokkaebiVS");
@@ -1275,7 +1386,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     private void ResetPlayerBoardForNextRound()
     {
-        FindAnyObjectByType<Mummy>()?.ClearSkillBlocks();
         Player1_TetrisBlock.EnsureGridInitialized();
 
         Transform[,] grid = Player1_TetrisBlock.grid_1;
@@ -1292,6 +1402,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         }
 
         Player1_TetrisBlock.ResetMatchStatistics();
+        characterSkillController?.PrepareBoardForStage();
         playerSpawner?.ResetForPvERound();
     }
 
@@ -1343,23 +1454,71 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     private void RefreshUi()
     {
-        if (monsterHpFill != null)
-            SetVerticalFill(monsterHpFill, Monsters[stageIndex].MaxHp > 0
-                ? (float)currentHp / Monsters[stageIndex].MaxHp
-                : 0f);
+        ApplyMonsterHpSkin();
+        float hpRatio = Monsters[stageIndex].MaxHp > 0
+            ? (float)currentHp / Monsters[stageIndex].MaxHp
+            : 0f;
+        bool useSimpleHpBar = monsterSimpleHpRoot != null;
+        if (monsterSimpleHpRoot != null)
+        {
+            monsterSimpleHpRoot.SetActive(true);
+            ApplyMonsterSimpleHpLayout();
+            if (monsterSimpleHpGroove != null)
+                monsterSimpleHpGroove.color = MonsterHpGrooveColors[stageIndex];
+            if (monsterSimpleHpFill != null)
+            {
+                monsterSimpleHpFill.color = MonsterHpFillColors[stageIndex];
+                SetVerticalFill(monsterSimpleHpFill, hpRatio);
+            }
+        }
 
-        bool boss = Monsters[stageIndex].IsBoss;
-        if (monsterHpFrame != null)
-            monsterHpFrame.color = boss
-                ? new Color(0.78f, 0.52f, 0.12f, 1f)
-                : new Color(0.3f, 0.08f, 0.42f, 1f);
         if (monsterHpFill != null)
-            monsterHpFill.color = boss
-                ? new Color(0.78f, 0.035f, 0.08f, 1f)
-                : new Color(0.88f, 0.06f, 0.18f, 1f);
-        if (bossHpOrnaments != null) bossHpOrnaments.SetActive(boss);
+        {
+            monsterHpFill.gameObject.SetActive(!useSimpleHpBar && hpRatio > 0f);
+            if (!useSimpleHpBar) SetVerticalFill(monsterHpFill, hpRatio);
+        }
+
+        if (monsterHpShadow != null)
+            monsterHpShadow.color = new Color(0.01f, 0f, 0.02f, 0.72f);
+        if (monsterHpFrame != null)
+            monsterHpFrame.color = Color.white;
+        if (monsterHpFill != null)
+            monsterHpFill.color = Color.white;
 
         UpdateCombatVisuals();
+    }
+
+    private void ApplyMonsterSimpleHpLayout()
+    {
+        if (monsterSimpleHpGroove == null || monsterSimpleHpFill == null) return;
+
+        Vector2 grooveSize = MonsterHpGrooveSizes[stageIndex];
+        RectTransform grooveRect = monsterSimpleHpGroove.rectTransform;
+        grooveRect.anchoredPosition = MonsterHpGrooveOffsets[stageIndex];
+        grooveRect.sizeDelta = grooveSize;
+
+        RectTransform fillRect = monsterSimpleHpFill.rectTransform;
+        fillRect.anchoredPosition = new Vector2(0f, 6f);
+        fillRect.sizeDelta = new Vector2(grooveSize.x - 12f, -12f);
+    }
+
+    private void ApplyMonsterHpSkin()
+    {
+        if (monsterHpFrame == null || monsterHpFill == null) return;
+        if (appliedMonsterHpSkinIndex == stageIndex && monsterHpFill.sprite != null) return;
+
+        Sprite skin = monsterHpSkins[stageIndex];
+        if (skin == null)
+        {
+            skin = LoadUiEffectSprite(MonsterHpSkinPaths[stageIndex]);
+            monsterHpSkins[stageIndex] = skin;
+        }
+        if (skin == null) return;
+
+        if (monsterHpShadow != null) monsterHpShadow.sprite = skin;
+        monsterHpFrame.sprite = skin;
+        monsterHpFill.sprite = skin;
+        appliedMonsterHpSkinIndex = stageIndex;
     }
 
     private void ShowMessage(string message)
@@ -1422,71 +1581,84 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     private void CreateTextlessMonsterHpBar(Transform parent, Vector2 anchoredPosition)
     {
-        Image shadow = CreateAnchoredImage(
+        Vector2 gaugeSize = new Vector2(300f, 650f);
+
+        monsterHpShadow = CreateAnchoredImage(
             "Monster HP Shadow",
             parent,
-            anchoredPosition + new Vector2(7f, -7f),
-            new Vector2(34f, 610f),
-            new Color(0.01f, 0f, 0.025f, 0.82f));
-        shadow.raycastTarget = false;
+            anchoredPosition + new Vector2(8f, -8f),
+            gaugeSize,
+            new Color(0.01f, 0f, 0.02f, 0.72f));
+        monsterHpShadow.preserveAspect = true;
 
         monsterHpFrame = CreateAnchoredImage(
-            "Monster HP Frame",
+            "Monster HP Depleted Skin",
             parent,
             anchoredPosition,
-            new Vector2(30f, 600f),
-            new Color(0.3f, 0.08f, 0.42f, 1f));
-        monsterHpFrame.raycastTarget = false;
+            gaugeSize,
+            new Color(0.17f, 0.14f, 0.22f, 0.92f));
+        monsterHpFrame.preserveAspect = true;
 
-        Image interior = CreateCenteredImage(
-            "Monster HP Interior",
-            monsterHpFrame.transform,
-            Vector2.zero,
-            new Vector2(16f, 584f),
-            new Color(0.035f, 0.008f, 0.055f, 0.98f));
+        monsterHpFill = CreateAnchoredImage(
+            "Monster HP Active Skin",
+            parent,
+            anchoredPosition,
+            gaugeSize,
+            Color.white);
+        monsterHpFill.preserveAspect = true;
+        monsterHpFill.type = Image.Type.Filled;
+        monsterHpFill.fillMethod = Image.FillMethod.Vertical;
+        monsterHpFill.fillOrigin = (int)Image.OriginVertical.Bottom;
+        monsterHpFill.fillAmount = 1f;
 
-        monsterHpFill = CreateCenteredImage(
-            "Monster HP Fill",
-            interior.transform,
+        CreateMonsterSimpleHpBar(parent, anchoredPosition, gaugeSize);
+
+        ApplyMonsterHpSkin();
+    }
+
+    private void CreateMonsterSimpleHpBar(Transform parent, Vector2 anchoredPosition, Vector2 gaugeSize)
+    {
+        monsterSimpleHpRoot = new GameObject("Monster Simple HP Bar", typeof(RectTransform));
+        monsterSimpleHpRoot.transform.SetParent(parent, false);
+        RectTransform rootRect = monsterSimpleHpRoot.GetComponent<RectTransform>();
+        rootRect.anchorMin = new Vector2(0.5f, 1f);
+        rootRect.anchorMax = new Vector2(0.5f, 1f);
+        rootRect.pivot = new Vector2(0.5f, 1f);
+        rootRect.anchoredPosition = anchoredPosition;
+        rootRect.sizeDelta = gaugeSize;
+
+        monsterSimpleHpGroove = CreateCenteredImage(
+            "Monster HP Empty Groove",
+            monsterSimpleHpRoot.transform,
+            new Vector2(0f, -4f),
+            new Vector2(58f, 324f),
+            MonsterHpGrooveColors[0]);
+
+        monsterSimpleHpFill = CreateCenteredImage(
+            "Monster Colored HP Fill",
+            monsterSimpleHpGroove.transform,
             Vector2.zero,
-            new Vector2(10f, 576f),
-            new Color(0.88f, 0.06f, 0.18f, 1f));
-        RectTransform fillRect = monsterHpFill.rectTransform;
+            new Vector2(46f, 312f),
+            MonsterHpFillColors[0]);
+        RectTransform fillRect = monsterSimpleHpFill.rectTransform;
         fillRect.anchorMin = new Vector2(0.5f, 0f);
         fillRect.anchorMax = new Vector2(0.5f, 1f);
         fillRect.pivot = new Vector2(0.5f, 0f);
-        fillRect.anchoredPosition = new Vector2(0f, 4f);
-        fillRect.sizeDelta = new Vector2(10f, -8f);
+        fillRect.anchoredPosition = new Vector2(0f, 6f);
+        fillRect.sizeDelta = new Vector2(46f, -12f);
 
         Image shine = CreateCenteredImage(
             "Monster HP Shine",
-            monsterHpFill.transform,
-            new Vector2(-2f, 0f),
-            new Vector2(3f, 0f),
-            new Color(1f, 0.62f, 0.68f, 0.34f));
+            monsterSimpleHpFill.transform,
+            new Vector2(-13f, 0f),
+            new Vector2(5f, 0f),
+            new Color(0.78f, 1f, 0.96f, 0.34f));
         RectTransform shineRect = shine.rectTransform;
         shineRect.anchorMin = new Vector2(0.5f, 0f);
         shineRect.anchorMax = new Vector2(0.5f, 1f);
+        shineRect.sizeDelta = new Vector2(5f, 0f);
 
-        bossHpOrnaments = new GameObject("Boss HP Ornaments", typeof(RectTransform));
-        bossHpOrnaments.transform.SetParent(parent, false);
-        RectTransform ornamentRoot = bossHpOrnaments.GetComponent<RectTransform>();
-        ornamentRoot.anchorMin = new Vector2(0.5f, 1f);
-        ornamentRoot.anchorMax = new Vector2(0.5f, 1f);
-        ornamentRoot.pivot = new Vector2(0.5f, 1f);
-        ornamentRoot.anchoredPosition = anchoredPosition;
-        ornamentRoot.sizeDelta = new Vector2(70f, 680f);
-
-        Color gold = new Color(0.96f, 0.67f, 0.16f, 1f);
-        Image topDiamond = CreateCenteredImage("Top Boss Fang", bossHpOrnaments.transform, new Vector2(0f, 320f), new Vector2(34f, 34f), gold);
-        topDiamond.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        Image bottomDiamond = CreateCenteredImage("Bottom Boss Fang", bossHpOrnaments.transform, new Vector2(0f, -280f), new Vector2(34f, 34f), gold);
-        bottomDiamond.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        Image topWing = CreateCenteredImage("Top Boss Wing", bossHpOrnaments.transform, new Vector2(0f, 347f), new Vector2(8f, 62f), gold);
-        topWing.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -28f);
-        Image bottomWing = CreateCenteredImage("Bottom Boss Wing", bossHpOrnaments.transform, new Vector2(0f, -307f), new Vector2(8f, 62f), gold);
-        bottomWing.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 28f);
-        bossHpOrnaments.SetActive(false);
+        monsterSimpleHpRoot.transform.SetAsLastSibling();
     }
 
     private void BuildCombatEffectUi(Transform parent)
@@ -2139,6 +2311,13 @@ public sealed class PvEPrototypeController : MonoBehaviour
         value = Mathf.Clamp01(value);
         image.gameObject.SetActive(value > 0f);
         if (value <= 0f) return;
+
+        if (image.type == Image.Type.Filled)
+        {
+            image.fillAmount = value;
+            return;
+        }
+
         RectTransform rect = image.rectTransform;
         rect.anchorMax = new Vector2(rect.anchorMax.x, value);
     }

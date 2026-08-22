@@ -217,21 +217,6 @@ public class Mummy : MonoBehaviour
     {
         if (OnlineManager.Instance == null) return;
 
-        if (PvEMode.IsActive)
-        {
-            if (Input.GetKeyDown(KeyCode.A)
-                && OnlineManager.LocalSelectedCharacterName == "Mummy"
-                && gameCharacter.player1_currentSkillGauge >= gameCharacter.player1_maxSkillGauge
-                && PvEPrototypeController.Instance?.TryBeginMummySeal() == true)
-            {
-                animator_p1.SetTrigger("Attack");
-                gameCharacter.ConsumeSkillGauge(1);
-                PvEPrototypeController.Instance?.NotifySkillGaugeChanged();
-                Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
-            }
-            return;
-        }
-
         if (LocalTwoPlayerMode.IsActive)
         {
             if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(1)) && LocalTwoPlayerMode.IsCharacter(1, "Mummy") && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)

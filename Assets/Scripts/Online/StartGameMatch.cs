@@ -249,28 +249,11 @@ public class StartGameMatch : MonoBehaviour
             string localCharacterName = OnlineManager.LocalSelectedCharacterName;
             FindCharacterIndex_Player1(localCharacterName);
             FindCharacterIndex_Player2(localCharacterName);
-            if (PvEMode.IsActive) ApplyPvEStartingOpponent();
         }
 
         VsStart.SetActive(true);
         Debug.Log("[StartGameMatch] StartLocalTest: CreateGrid를 2초 뒤 호출 예약");
         Invoke(nameof(CreateGrid), 2f);
-    }
-
-    private void ApplyPvEStartingOpponent()
-    {
-        if (VsPlayer2 == null) return;
-
-        Sprite[] changguiSprites = Resources.LoadAll<Sprite>("PvE/Monsters/Changgui");
-        if (changguiSprites.Length == 0)
-        {
-            Debug.LogWarning("[StartGameMatch] PvE VS 화면에 사용할 창귀 이미지를 찾지 못했습니다.");
-            return;
-        }
-
-        VsPlayer2.sprite = changguiSprites[0];
-        VsPlayer2.preserveAspect = true;
-        VsPlayer2.color = Color.white;
     }
 
     void WaitForStart()
