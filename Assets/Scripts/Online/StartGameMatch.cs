@@ -308,12 +308,22 @@ public class StartGameMatch : MonoBehaviour
         {
             Debug.Log("[StartGameMatch] 로컬 모드: player1startGame.StartGame() 호출");
             player1startGame.StartGame();
-            // 캐릭터 스킬 테스트 중에도 상대 그리드에 테트로미노가 계속 떨어져야 공격/방어 스킬을
-            // 곧바로 확인할 수 있어서, 2인 로컬 모드가 아니어도 항상 Player2 보드를 시작합니다.
-            // (Player2_TetrisBlock 쪽에서 방향키 입력은 로컬 2인 모드가 아닐 때 무시하도록 막아둬서
-            // 내 그리드 조작과 겹치지 않습니다.)
-            Debug.Log("[StartGameMatch] 로컬 모드: player2startGame.StartGame() 호출 (상대 그리드 자동 낙하)");
-            player2startGame.StartGame();
+            if (PvEMode.IsActive)
+            {
+                // PvE도 로컬 테스트 세션을 사용하지만 상대 보드/조각은 필요하지 않습니다.
+                // 기존에 만들어진 2P 미리보기까지 정리해 보스 영역에 블록이 남지 않게 합니다.
+                player2startGame.ClearAllVisuals();
+                if (GamePlayer2 != null) GamePlayer2.SetActive(false);
+            }
+            else
+            {
+                // 캐릭터 스킬 테스트 중에도 상대 그리드에 테트로미노가 계속 떨어져야 공격/방어 스킬을
+                // 곧바로 확인할 수 있어서, 2인 로컬 모드가 아니어도 항상 Player2 보드를 시작합니다.
+                // (Player2_TetrisBlock 쪽에서 방향키 입력은 로컬 2인 모드가 아닐 때 무시하도록 막아둬서
+                // 내 그리드 조작과 겹치지 않습니다.)
+                Debug.Log("[StartGameMatch] 로컬 모드: player2startGame.StartGame() 호출 (상대 그리드 자동 낙하)");
+                player2startGame.StartGame();
+            }
         }
         else
         {

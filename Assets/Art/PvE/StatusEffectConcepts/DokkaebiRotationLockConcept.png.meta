@@ -1,0 +1,416 @@
+fileFormatVersion: 2
+guid: a28b0c0be57c74691bbadbb447621fb5
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 3523436994811849714
+    second: DokkaebiRotationLockConcept_0
+  - first:
+      213: 7637654174112051354
+    second: DokkaebiRotationLockConcept_1
+  - first:
+      213: -5084597531728686507
+    second: DokkaebiRotationLockConcept_2
+  - first:
+      213: -1524766218806490717
+    second: DokkaebiRotationLockConcept_3
+  - first:
+      213: -5508831039481031939
+    second: DokkaebiRotationLockConcept_4
+  - first:
+      213: 3334300761156935430
+    second: DokkaebiRotationLockConcept_5
+  - first:
+      213: -4897399150773842316
+    second: DokkaebiRotationLockConcept_6
+  - first:
+      213: -8874992507803699152
+    second: DokkaebiRotationLockConcept_7
+  - first:
+      213: 1652757147376875272
+    second: DokkaebiRotationLockConcept_8
+  - first:
+      213: 4672853969235940907
+    second: DokkaebiRotationLockConcept_9
+  - first:
+      213: 7830746471595031861
+    second: DokkaebiRotationLockConcept_10
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_0
+      rect:
+        serializedVersion: 2
+        x: 80
+        y: 0
+        width: 1387
+        height: 997
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2fbea306743c5e030800000000000000
+      internalID: 3523436994811849714
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_1
+      rect:
+        serializedVersion: 2
+        x: 783
+        y: 993
+        width: 12
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a907a3d51066ef960800000000000000
+      internalID: 7637654174112051354
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_2
+      rect:
+        serializedVersion: 2
+        x: 40
+        y: 664
+        width: 77
+        height: 276
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 552db77fb71ef69b0800000000000000
+      internalID: -5084597531728686507
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_3
+      rect:
+        serializedVersion: 2
+        x: 62
+        y: 773
+        width: 13
+        height: 24
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3a9068ad331f6dae0800000000000000
+      internalID: -1524766218806490717
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_4
+      rect:
+        serializedVersion: 2
+        x: 84
+        y: 594
+        width: 29
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: df2561c4b53bc83b0800000000000000
+      internalID: -5508831039481031939
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_5
+      rect:
+        serializedVersion: 2
+        x: 1394
+        y: 607
+        width: 16
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 60fd21b50e0d54e20800000000000000
+      internalID: 3334300761156935430
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_6
+      rect:
+        serializedVersion: 2
+        x: 1414
+        y: 599
+        width: 25
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 47e43de7b61f80cb0800000000000000
+      internalID: -4897399150773842316
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_7
+      rect:
+        serializedVersion: 2
+        x: 94
+        y: 519
+        width: 85
+        height: 77
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0387b1cf551b5d480800000000000000
+      internalID: -8874992507803699152
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_8
+      rect:
+        serializedVersion: 2
+        x: 1376
+        y: 509
+        width: 15
+        height: 21
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 807f26d6ed5cfe610800000000000000
+      internalID: 1652757147376875272
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_9
+      rect:
+        serializedVersion: 2
+        x: 1394
+        y: 529
+        width: 19
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b26159b5def49d040800000000000000
+      internalID: 4672853969235940907
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: DokkaebiRotationLockConcept_10
+      rect:
+        serializedVersion: 2
+        x: 792
+        y: 16
+        width: 23
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 53db0954d666cac60800000000000000
+      internalID: 7830746471595031861
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      DokkaebiRotationLockConcept_0: 3523436994811849714
+      DokkaebiRotationLockConcept_1: 7637654174112051354
+      DokkaebiRotationLockConcept_10: 7830746471595031861
+      DokkaebiRotationLockConcept_2: -5084597531728686507
+      DokkaebiRotationLockConcept_3: -1524766218806490717
+      DokkaebiRotationLockConcept_4: -5508831039481031939
+      DokkaebiRotationLockConcept_5: 3334300761156935430
+      DokkaebiRotationLockConcept_6: -4897399150773842316
+      DokkaebiRotationLockConcept_7: -8874992507803699152
+      DokkaebiRotationLockConcept_8: 1652757147376875272
+      DokkaebiRotationLockConcept_9: 4672853969235940907
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

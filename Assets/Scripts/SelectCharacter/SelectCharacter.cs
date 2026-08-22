@@ -52,6 +52,28 @@ public class SelectCharacter : MonoBehaviour
                                              "Comming Soon",
                                              "랜덤으로 선택된 캐릭터의 패시브 스킬을 가집니다."
                                              };
+
+    private string[] pveCharacterActiveInfo = {
+        "방어 게이지 1당 몬스터가 예약한 쓰레기 줄 1줄을 상쇄합니다. 상태이상은 막을 수 없습니다.",
+        "현재 테트로미노를 4개 블록으로 분해해 아래쪽과 왼쪽 우선으로 빈칸을 메웁니다.",
+        "2초 후 몬스터를 붕대로 봉인합니다. 일반몬은 5블록, 보스는 3블록 동안 공격이 멈춥니다.",
+        "몬스터가 마지막으로 사용한 공격 위력 1~4와 같은 줄 피해를 되돌려줍니다.",
+        "PvE 스킬 준비 중",
+        "PvE 스킬 준비 중",
+        "PvE 스킬 준비 중",
+        "구현된 PvE 캐릭터 중 하나를 무작위로 선택합니다."
+    };
+
+    private string[] pveCharacterPassiveInfo = {
+        "쓰레기 10줄을 모두 지우면 1회 대정화가 발동합니다. 일반몬은 즉시 처치, 보스는 최대 HP 25% 고정 피해를 받습니다.",
+        "모든 색 블록을 포함한 줄을 지우면 1줄 피해와 브레이크 1의 추가 타격이 발생합니다.",
+        "8×16의 작은 판을 사용하며, 몬스터의 쓰레기 줄도 8칸 범위에 생성됩니다.",
+        "마지막 몬스터 공격 위력과 같은 수의 줄을 지우면 1줄 추가 피해와 브레이크 1을 줍니다.",
+        "PvE 스킬 준비 중",
+        "PvE 스킬 준비 중",
+        "PvE 스킬 준비 중",
+        "구현된 PvE 캐릭터의 패시브를 가집니다."
+    };
     #endregion
     private bool OpenInfo = false;
 
@@ -125,7 +147,14 @@ public class SelectCharacter : MonoBehaviour
         if (timerOn) return;
         timerOn = true;
         LoadingScreen.SetActive(false);
-        if (LocalTwoPlayerMode.IsActive) readyButtonText.text = "Player 1 Ready";
+        if (PvEMode.IsActive)
+        {
+            timerOn = false;
+            TimerText.text = "PvE";
+            readyButtonText.text = "전투 시작";
+            ConfigurePvECharacterSelect();
+        }
+        else if (LocalTwoPlayerMode.IsActive) readyButtonText.text = "Player 1 Ready";
         CharacterButtonArray();
     }
     private void CharacterButtonArray()
@@ -141,6 +170,14 @@ public class SelectCharacter : MonoBehaviour
 
     void OnButtonClicked(int buttonIndex)
     {
+        if (PvEMode.IsActive && !sceneMove)
+        {
+            HandlePlayer1Selected(buttonIndex);
+            HandlePlayer1NameChange(buttonIndex);
+            Player1Info(buttonIndex);
+            return;
+        }
+
         if (LocalTwoPlayerMode.IsActive && !sceneMove)
         {
             if (player2_ready) return;
@@ -199,8 +236,8 @@ public class SelectCharacter : MonoBehaviour
     {
         P1_info_char_name.text = Player1Character;
         P1_info_gauge.text = characterGauges[buttonIndex].ToString();
-        P1_info_active.text = characterActiveInfo[buttonIndex];
-        P1_info_passive.text = characterPassiveInfo[buttonIndex];
+        P1_info_active.text = PvEMode.IsActive ? pveCharacterActiveInfo[buttonIndex] : characterActiveInfo[buttonIndex];
+        P1_info_passive.text = PvEMode.IsActive ? pveCharacterPassiveInfo[buttonIndex] : characterPassiveInfo[buttonIndex];
     }
     void Player2Info(int buttonIndex)
     {
@@ -277,6 +314,14 @@ public class SelectCharacter : MonoBehaviour
     }
     void Update()
     {
+        if (PvEMode.IsActive)
+        {
+            OpenInfo = Input.GetKey(KeyCode.Q);
+            P1_infoUI.SetActive(OpenInfo);
+            if (P2_infoUI != null) P2_infoUI.SetActive(false);
+            return;
+        }
+
         TryStartImmediately();
 
         if (timerOn)
@@ -326,6 +371,20 @@ public class SelectCharacter : MonoBehaviour
 
     public void readyButton()
     {
+        if (PvEMode.IsActive)
+        {
+            if (selectedP1 < 0)
+            {
+                const int randomIndex = 7;
+                HandlePlayer1Selected(randomIndex);
+                HandlePlayer1NameChange(randomIndex);
+                Player1Info(randomIndex);
+            }
+
+            ChoiceRandomCharacter();
+            return;
+        }
+
         if (LocalTwoPlayerMode.IsActive)
         {
             if (LocalTwoPlayerMode.SelectingPlayer == 1)
@@ -394,7 +453,9 @@ public class SelectCharacter : MonoBehaviour
         // 참고: PhotonNetwork.AutomaticallySyncScene은 Fusion에서는 필요하지 않습니다.
         // 이 프로젝트는 각 클라이언트가 SessionSync RPC로 씬 전환을 알리고
         // 로컬에서 직접 씬을 로드하는 수동 방식을 사용합니다.
-        string sceneName = LocalTwoPlayerMode.IsActive ? LocalTwoPlayerMode.GameScene : "OnlineTetris";
+        string sceneName = PvEMode.IsActive
+            ? PvEMode.GameScene
+            : LocalTwoPlayerMode.IsActive ? LocalTwoPlayerMode.GameScene : "OnlineTetris";
         TransitionManager.Instance().Transition(sceneName, transition, 0);
         hasSelectedChar = true;
     }
@@ -410,8 +471,9 @@ public class SelectCharacter : MonoBehaviour
     private IEnumerator ResolveRandomCharacters()
     {
         string[] characters = { "Ghost", "Mummy", "Puppeteer", "Witch" };
+        bool pveSelection = PvEMode.IsActive;
         bool animatePlayer1 = IsRandomSelection(Player1Character);
-        bool animatePlayer2 = IsRandomSelection(Player2Character);
+        bool animatePlayer2 = !pveSelection && IsRandomSelection(Player2Character);
         string finalPlayer1 = Player1Character;
         string finalPlayer2 = Player2Character;
 
@@ -457,7 +519,11 @@ public class SelectCharacter : MonoBehaviour
             yield return new WaitForSecondsRealtime(0.35f);
         }
 
-        if (LocalTwoPlayerMode.IsActive)
+        if (pveSelection)
+        {
+            OnlineManager.LocalSelectedCharacterName = Player1Character;
+        }
+        else if (LocalTwoPlayerMode.IsActive)
         {
             LocalTwoPlayerMode.Player1Character = Player1Character;
             LocalTwoPlayerMode.Player2Character = Player2Character;
@@ -533,5 +599,28 @@ public class SelectCharacter : MonoBehaviour
         for (int i = 0; i < sessionName.Length; i++)
             hash = unchecked(hash * 31 + sessionName[i]);
         return (hash & int.MaxValue) % count;
+    }
+
+    private void ConfigurePvECharacterSelect()
+    {
+        player2Ready.SetActive(false);
+        P2Image.gameObject.SetActive(false);
+        P2NameImage.gameObject.SetActive(false);
+        P2_infoUI.SetActive(false);
+
+        string[] p2OnlyObjects =
+        {
+            "P2Background",
+            "P2UI",
+            "P2Select",
+            "P2SkillExplain",
+            "Player2UIName"
+        };
+
+        foreach (string objectName in p2OnlyObjects)
+        {
+            GameObject target = GameObject.Find(objectName);
+            if (target != null) target.SetActive(false);
+        }
     }
 }
