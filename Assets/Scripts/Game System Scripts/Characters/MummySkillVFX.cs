@@ -9,15 +9,18 @@ using UnityEngine;
 /// </summary>
 public sealed class MummySkillVFX : MonoBehaviour
 {
-    // Tetromino cell SpriteRenderers use sorting order 1. Keeping every ribbon
-    // pass below zero guarantees that the captured/mummy block stays above it.
-    private const int RibbonSortingOrder = -3;
+    // Grid backgrounds render at -1, their frame at 0, and tetromino cells at
+    // 1. The ribbons share order 0 so they remain vivid above the translucent
+    // grid background; their positive Z keeps the frame in front of them.
+    private const int RibbonSortingOrder = 0;
     private const int RibbonPointCount = 32;
     private const int ComicIntroSortingOrder = 970;
     private const float ComicIntroDuration = 0.52f;
     private const float ApproachDuration = 1.55f;
     private const float DissolveDuration = 0.62f;
-    private const float VfxZ = -0.65f;
+    private const float ComicIntroZ = -0.73f;
+    private const float RibbonClothZ = 0.20f;
+    private const float RibbonOutlineZ = 0.22f;
 
     private const string ExpiryWarningName = "Mummy Expiry Warning";
 
@@ -94,7 +97,7 @@ public sealed class MummySkillVFX : MonoBehaviour
         Vector3 screenCenter = effectCamera != null
             ? effectCamera.transform.position
             : new Vector3(25.4f, 13.8f, 0f);
-        screenCenter.z = VfxZ - 0.08f;
+        screenCenter.z = ComicIntroZ;
         root.transform.position = screenCenter;
 
         float pixelsPerUnit = Mathf.Max(1f, reference.pixelsPerUnit);
@@ -206,10 +209,10 @@ public sealed class MummySkillVFX : MonoBehaviour
 
         Vector3[] sideSeeds =
         {
-            new Vector3(clipRect.xMin, clipRect.yMax, VfxZ),
-            new Vector3(clipRect.xMax, clipRect.yMin, VfxZ),
-            new Vector3(clipRect.xMax, clipRect.yMax, VfxZ),
-            new Vector3(clipRect.xMin, clipRect.yMin, VfxZ)
+            new Vector3(clipRect.xMin, clipRect.yMax, RibbonClothZ),
+            new Vector3(clipRect.xMax, clipRect.yMin, RibbonClothZ),
+            new Vector3(clipRect.xMax, clipRect.yMax, RibbonClothZ),
+            new Vector3(clipRect.xMin, clipRect.yMin, RibbonClothZ)
         };
 
         bool[] usedTargets = new bool[cells.Length];
@@ -279,8 +282,8 @@ public sealed class MummySkillVFX : MonoBehaviour
             phase = index * 1.73f
         };
 
-        ribbon.outline = CreateLine($"Mummy Ribbon {index + 1} Outline", 0.86f, OutlineColor, plainMaterial, RibbonSortingOrder, batch);
-        ribbon.cloth = CreateLine($"Mummy Ribbon {index + 1} Cloth", 0.60f, ClothColor, clothMaterial, RibbonSortingOrder + 1, batch);
+        ribbon.outline = CreateLine($"Mummy Ribbon {index + 1} Outline", 0.80f, OutlineColor, plainMaterial, RibbonSortingOrder, batch);
+        ribbon.cloth = CreateLine($"Mummy Ribbon {index + 1} Cloth", 0.64f, ClothColor, clothMaterial, RibbonSortingOrder, batch);
         ApplyClipRect(ribbon.outline, clipRect);
         ApplyClipRect(ribbon.cloth, clipRect);
         return ribbon;
@@ -329,7 +332,7 @@ public sealed class MummySkillVFX : MonoBehaviour
     {
         if (ribbon == null) return;
         Vector3 end = ribbon.target != null ? ribbon.target.position : ribbon.fallbackTarget;
-        end.z = VfxZ;
+        end.z = RibbonClothZ;
         Vector3 start = ribbon.start;
         Vector3 direction = (end - start).normalized;
         Vector3 perpendicular = Vector3.Cross(direction, Vector3.forward);
@@ -341,10 +344,11 @@ public sealed class MummySkillVFX : MonoBehaviour
         if (ribbon.cloth != null) ribbon.cloth.enabled = visible;
         if (!visible) return;
 
-        Vector3[] points = new Vector3[RibbonPointCount];
-        for (int i = 0; i < points.Length; i++)
+        Vector3[] clothPoints = new Vector3[RibbonPointCount];
+        Vector3[] outlinePoints = new Vector3[RibbonPointCount];
+        for (int i = 0; i < clothPoints.Length; i++)
         {
-            float local = i / (points.Length - 1f);
+            float local = i / (clothPoints.Length - 1f);
             float pathPosition = Mathf.Lerp(entry, head, local);
             Vector3 point = Vector3.Lerp(start, end, pathPosition);
             if (wriggle)
@@ -355,12 +359,14 @@ public sealed class MummySkillVFX : MonoBehaviour
                 float wave = Mathf.Sin(pathPosition * Mathf.PI * 5f + elapsed * 4.6f + ribbon.phase) * 0.17f;
                 point += perpendicular * wave * pinned;
             }
-            point.z = VfxZ;
-            points[i] = point;
+            point.z = RibbonClothZ;
+            clothPoints[i] = point;
+            point.z = RibbonOutlineZ;
+            outlinePoints[i] = point;
         }
 
-        ribbon.outline?.SetPositions(points);
-        ribbon.cloth?.SetPositions(points);
+        ribbon.outline?.SetPositions(outlinePoints);
+        ribbon.cloth?.SetPositions(clothPoints);
     }
 
     private static float GetClipEntry(Vector3 start, Vector3 end, Rect clipRect)
@@ -396,7 +402,7 @@ public sealed class MummySkillVFX : MonoBehaviour
                 clipRect.yMin,
                 clipRect.yMax,
                 side == 0);
-            anchor = new Vector3(x, y, VfxZ);
+            anchor = new Vector3(x, y, RibbonClothZ);
         }
         else
         {
@@ -410,7 +416,7 @@ public sealed class MummySkillVFX : MonoBehaviour
                 clipRect.xMin,
                 clipRect.xMax,
                 side == 2);
-            anchor = new Vector3(x, y, VfxZ);
+            anchor = new Vector3(x, y, RibbonClothZ);
         }
 
         Vector3 outward = (anchor - target).normalized;
