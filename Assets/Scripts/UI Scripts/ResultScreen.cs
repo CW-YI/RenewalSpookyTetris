@@ -48,6 +48,15 @@ public class ResultScreen : MonoBehaviour
     #endregion
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+    private bool hasPvEOutcome;
+    private bool pveVictory;
+
+    public void ShowPvEResult(bool victory)
+    {
+        hasPvEOutcome = true;
+        pveVictory = victory;
+        gameObject.SetActive(true);
+    }
 
     private void OnEnable()
     {
@@ -62,7 +71,16 @@ public class ResultScreen : MonoBehaviour
             if (Session.HasP2Result) HandleSyncP2Values(Session.P2Pieces, Session.P2Lines, Session.P2Skills, Session.P2Pps, Session.P2Lpm);
         }
 
-        if (PvPLineController.MatchWinner == 1)
+        if (PvEMode.IsActive && hasPvEOutcome)
+        {
+            p1Win.SetActive(pveVictory);
+            p1Lose.SetActive(!pveVictory);
+            p2Win.SetActive(!pveVictory);
+            p2Lose.SetActive(pveVictory);
+            p1_score_UI.text = pveVictory ? "1" : "0";
+            p2_score_UI.text = pveVictory ? "0" : "1";
+        }
+        else if (PvPLineController.MatchWinner == 1)
         {
             p1Win.SetActive(true); p2Lose.SetActive(true);
             Debug.Log("player1win");
@@ -73,7 +91,11 @@ public class ResultScreen : MonoBehaviour
             Debug.Log("player2win");
         }
 
-        if (LocalTwoPlayerMode.IsActive)
+        if (PvEMode.IsActive && hasPvEOutcome)
+        {
+            CalculateAndUpdateP1Values();
+        }
+        else if (LocalTwoPlayerMode.IsActive)
         {
             CalculateAndUpdateP1Values();
             CalculateAndUpdateP2Values();
@@ -123,10 +145,23 @@ public class ResultScreen : MonoBehaviour
 
     void CalculateAndUpdateP1Values()
     {
-        Player1_TetrisBlock.piecesPerSecond = (float)Player1_TetrisBlock.numberOfBlocksPlaced / StartGameMatch.timeElapsed;
-        Player1_TetrisBlock.linesPerMinute = ((float)Player1_TetrisBlock.numberOfLinesDeleted / StartGameMatch.timeElapsed) * 60f;
+        float elapsed = Mathf.Max(0.01f, StartGameMatch.timeElapsed);
+        Player1_TetrisBlock.piecesPerSecond = (float)Player1_TetrisBlock.numberOfBlocksPlaced / elapsed;
+        Player1_TetrisBlock.linesPerMinute = ((float)Player1_TetrisBlock.numberOfLinesDeleted / elapsed) * 60f;
 
-        Session?.RPC_SyncP1Values(Player1_TetrisBlock.numberOfBlocksPlaced, Player1_TetrisBlock.numberOfLinesDeleted, Player1_TetrisBlock.numberOfActiveSkillUsed, Player1_TetrisBlock.piecesPerSecond, Player1_TetrisBlock.linesPerMinute);
+        if (PvEMode.IsActive && hasPvEOutcome)
+        {
+            HandleSyncP1Values(
+                Player1_TetrisBlock.numberOfBlocksPlaced,
+                Player1_TetrisBlock.numberOfLinesDeleted,
+                Player1_TetrisBlock.numberOfActiveSkillUsed,
+                Player1_TetrisBlock.piecesPerSecond,
+                Player1_TetrisBlock.linesPerMinute);
+        }
+        else
+        {
+            Session?.RPC_SyncP1Values(Player1_TetrisBlock.numberOfBlocksPlaced, Player1_TetrisBlock.numberOfLinesDeleted, Player1_TetrisBlock.numberOfActiveSkillUsed, Player1_TetrisBlock.piecesPerSecond, Player1_TetrisBlock.linesPerMinute);
+        }
     }
 
     void CalculateAndUpdateP2Values()
@@ -140,7 +175,9 @@ public class ResultScreen : MonoBehaviour
 
     private void HandleSyncP1Values(int pieces, int lines, int skills, float piecesPerSecond, float linesPerMinute)
     {
-        p1_score_UI.text = PvPLineController.P1_roundWon.ToString();
+        p1_score_UI.text = PvEMode.IsActive && hasPvEOutcome
+            ? (pveVictory ? "1" : "0")
+            : PvPLineController.P1_roundWon.ToString();
         p1_piecesPlaced_UI.text = pieces.ToString();
         p1_piecesPerSecond_UI.text = float.IsNaN(piecesPerSecond) ? "0.00" : piecesPerSecond.ToString("F2");
         p1_lines_UI.text = lines.ToString();
@@ -150,7 +187,9 @@ public class ResultScreen : MonoBehaviour
 
     private void HandleSyncP2Values(int pieces, int lines, int skills, float piecesPerSecond, float linesPerMinute)
     {
-        p2_score_UI.text = PvPLineController.P2_roundWon.ToString();
+        p2_score_UI.text = PvEMode.IsActive && hasPvEOutcome
+            ? (pveVictory ? "0" : "1")
+            : PvPLineController.P2_roundWon.ToString();
         p2_piecesPlaced_UI.text = pieces.ToString();
         p2_piecesPerSecond_UI.text = float.IsNaN(piecesPerSecond) ? "0.00" : piecesPerSecond.ToString("F2");
         p2_lines_UI.text = lines.ToString();
@@ -165,6 +204,8 @@ public class ResultScreen : MonoBehaviour
 
     private IEnumerator LeaveAndLoadLobby()
     {
+        if (PvEMode.IsActive) PvEMode.End();
+
         if (OnlineManager.Instance != null && OnlineManager.Instance.IsConnected)
         {
             Debug.Log("세션 연결을 종료합니다.");

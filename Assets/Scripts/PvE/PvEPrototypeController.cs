@@ -1438,11 +1438,25 @@ public sealed class PvEPrototypeController : MonoBehaviour
         foreach (Player1_TetrisBlock block in FindObjectsByType<Player1_TetrisBlock>())
             block.enabled = false;
 
+        ResultScreen sharedResult = lineController != null && lineController.resultScreen != null
+            ? lineController.resultScreen.GetComponent<ResultScreen>()
+            : FindAnyObjectByType<ResultScreen>(FindObjectsInactive.Include);
+
+        if (sharedResult != null)
+        {
+            playerSpawner?.ClearAllVisuals();
+            startGameMatch?.HideGameBoards();
+            ClearAnimatedMonster();
+            if (overlayCanvas != null) overlayCanvas.gameObject.SetActive(false);
+            sharedResult.ShowPvEResult(victory);
+            return;
+        }
+
+        // 씬에 공용 결과 화면이 없는 경우에만 기존 프로토타입 패널을 사용합니다.
         resultPanel.SetActive(true);
         resultText.text = victory
             ? "PVE CLEAR!\n장산범을 처치했습니다"
             : "GAME OVER\n다시 도전해보세요";
-        ShowMessage(victory ? "프로토타입 승리!" : "패배했습니다.");
     }
 
     public void Retry()
