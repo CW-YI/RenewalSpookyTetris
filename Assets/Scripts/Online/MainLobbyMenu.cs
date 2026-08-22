@@ -28,6 +28,7 @@ public sealed class MainLobbyMenu : MonoBehaviour
     [SerializeField] private Button onlineQuickMatchButton;
 
     private bool isStartingLocal;
+    private bool isStartingBoss;
     private bool onlineModeActive;
     private bool transitionCached;
     private Coroutine transitionRoutine;
@@ -334,6 +335,7 @@ public sealed class MainLobbyMenu : MonoBehaviour
     private void OnDestroy()
     {
         UnsubscribeLocalSession();
+        UnsubscribeBossSession();
         if (Instance == this) Instance = null;
     }
 
@@ -378,10 +380,26 @@ public sealed class MainLobbyMenu : MonoBehaviour
         lobby.OptionButton();
     }
 
-    public void ShowBossComingSoon()
+    public void StartBossMode()
     {
         if (!EnsureMenuUi()) return;
-        statusText.text = "BOSS MODE  •  COMING SOON";
+        if (isStartingBoss) return;
+        if (OnlineManager.Instance == null)
+        {
+            statusText.text = "LOCAL SESSION MANAGER NOT FOUND";
+            return;
+        }
+
+        isStartingBoss = true;
+        SetMainButtonsInteractable(false);
+        statusText.text = "PREPARING BOSS MODE...";
+
+        LocalTwoPlayerMode.End();
+        PvEMode.Begin();
+        OnlineManager.LocalSelectedCharacterName = "Random";
+        OnlineManager.Instance.OnConnectedToSession += HandleBossConnected;
+        OnlineManager.Instance.OnConnectionFailed += HandleBossConnectionFailed;
+        OnlineManager.Instance.StartLocalTestSession();
     }
 
     public void QuitGame()
@@ -403,6 +421,7 @@ public sealed class MainLobbyMenu : MonoBehaviour
         statusText.text = string.Empty;
         SetMainButtonsInteractable(true);
         isStartingLocal = false;
+        isStartingBoss = false;
     }
 
     public void StartLocalMode()
@@ -418,6 +437,7 @@ public sealed class MainLobbyMenu : MonoBehaviour
         isStartingLocal = true;
         SetMainButtonsInteractable(false);
         statusText.text = "PREPARING LOCAL 2P...";
+        PvEMode.End();
         LocalTwoPlayerMode.Begin();
         OnlineManager.Instance.OnConnectedToSession += HandleLocalConnected;
         OnlineManager.Instance.OnConnectionFailed += HandleLocalConnectionFailed;
@@ -445,6 +465,29 @@ public sealed class MainLobbyMenu : MonoBehaviour
         if (OnlineManager.Instance == null) return;
         OnlineManager.Instance.OnConnectedToSession -= HandleLocalConnected;
         OnlineManager.Instance.OnConnectionFailed -= HandleLocalConnectionFailed;
+    }
+
+    private void HandleBossConnected()
+    {
+        UnsubscribeBossSession();
+        SceneManager.LoadScene(PvEMode.CharacterSelectScene);
+    }
+
+    private void HandleBossConnectionFailed(string message)
+    {
+        UnsubscribeBossSession();
+        PvEMode.End();
+        isStartingBoss = false;
+        SetMainButtonsInteractable(true);
+        statusText.text = "FAILED TO START BOSS MODE";
+        Debug.LogError("[MainLobbyMenu] Failed to start boss mode: " + message);
+    }
+
+    private void UnsubscribeBossSession()
+    {
+        if (OnlineManager.Instance == null) return;
+        OnlineManager.Instance.OnConnectedToSession -= HandleBossConnected;
+        OnlineManager.Instance.OnConnectionFailed -= HandleBossConnectionFailed;
     }
 
     private void SetMainButtonsInteractable(bool interactable)

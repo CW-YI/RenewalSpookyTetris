@@ -5969,7 +5969,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 870563573}
         m_TargetAssemblyTypeName: MainLobbyMenu, Assembly-CSharp
-        m_MethodName: ShowBossComingSoon
+        m_MethodName: StartBossMode
         m_Mode: 0
         m_Arguments:
           m_ObjectArgument: {fileID: 0}

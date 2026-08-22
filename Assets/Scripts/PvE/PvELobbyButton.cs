@@ -28,6 +28,9 @@ public sealed class PvELobbyButton : MonoBehaviour
         if (scene.name != "OnlineLobby") return;
 
         PvEMode.End();
+        // 최신 로비에서는 씬에 배치된 Boss Mode 버튼이 PvE 진입을 담당합니다.
+        if (GameObject.Find("MainLobbyMenuRoot") != null) return;
+
         Canvas canvas = FindAnyObjectByType<Canvas>();
         if (canvas == null || GameObject.Find("PvEPrototypeButton") != null) return;
 
