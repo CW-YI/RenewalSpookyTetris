@@ -21,6 +21,10 @@ public sealed class GhostSkillVFX : MonoBehaviour
     private const float AppearDuration = 0.5f;
     private const float ApproachDuration = 0.95f;
     private const float TravelDuration = 1.55f;
+    // Total time for the drain/fill phases together, split evenly across however many
+    // rows are being transferred, so the whole skill takes the same time whether it
+    // moves 1 row or many rows.
+    private const float SiphonPhaseDuration = 0.6f;
     private const float SettleFrameDuration = 0.18f;
     private const float TauntSpinDuration = 1.15f;
     private const float DisappearDuration = 0.5f;
@@ -195,7 +199,9 @@ public sealed class GhostSkillVFX : MonoBehaviour
         elapsed = 0f;
         int lastDrainedRow = 0;
         SetFrame(ghost, 2);
-        float drainDuration = Mathf.Clamp(rows * 0.2f, 1.85f, 3f);
+        // Fixed total regardless of row count: each row simply gets a thinner slice
+        // of the same overall drain window, instead of the window growing with rows.
+        float drainDuration = SiphonPhaseDuration;
         while (elapsed < drainDuration && ghost.root != null)
         {
             elapsed += Time.deltaTime;
@@ -249,7 +255,7 @@ public sealed class GhostSkillVFX : MonoBehaviour
         elapsed = 0f;
         int lastEjectedRow = 0;
         SetFrame(ghost, 2);
-        float fillDuration = Mathf.Clamp(rows * 0.2f, 1.75f, 2.9f);
+        float fillDuration = SiphonPhaseDuration;
         while (elapsed < fillDuration && ghost.root != null)
         {
             elapsed += Time.deltaTime;

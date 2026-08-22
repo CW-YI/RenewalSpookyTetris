@@ -15,9 +15,13 @@ public sealed class MummySkillVFX : MonoBehaviour
     private const int RibbonSortingOrder = 0;
     private const int RibbonPointCount = 32;
     private const int ComicIntroSortingOrder = 970;
-    private const float ComicIntroDuration = 0.52f;
-    private const float ApproachDuration = 1.55f;
-    private const float DissolveDuration = 0.62f;
+    private const float ComicIntroEnterDuration = 0.58f;
+    private const float ComicIntroFadeDuration = 0.22f;
+    private const float ApproachDuration = 1.05f;
+    private const float DissolveDuration = 0.35f;
+    // Small, constant-width soft edge on the retreating tail during dissolve
+    // (the retraction itself is driven by geometry, not this feather).
+    private const float DissolveTailFeather = 0.18f;
     private const float ComicIntroZ = -0.73f;
     private const float RibbonClothZ = 0.20f;
     private const float RibbonOutlineZ = 0.22f;
@@ -42,11 +46,25 @@ public sealed class MummySkillVFX : MonoBehaviour
         public float delay;
     }
 
+    private sealed class ComicBandage
+    {
+        public Transform transform;
+        public SpriteRenderer renderer;
+        public Vector3 startPosition;
+        public Vector3 endPosition;
+        public Vector3 startScale;
+        public float startRotation;
+        public float delay;
+        public float duration;
+    }
+
     private readonly List<GameObject> liveObjects = new List<GameObject>();
     [SerializeField] private Sprite[] emphasisSprites;
     private Material plainMaterial;
     private Material clothMaterial;
     private Texture2D clothTexture;
+    private GameObject comicIntroRoot;
+    private List<SpriteRenderer> comicIntroRenderers;
 
     private void Awake()
     {
@@ -87,9 +105,11 @@ public sealed class MummySkillVFX : MonoBehaviour
         }
         if (reference == null || reference.texture == null) yield break;
 
-        List<GameObject> batch = new List<GameObject>();
+        ClearComicIntroImmediate();
         GameObject root = new GameObject("Mummy Comic Bandage Rush");
-        Track(root, batch);
+        liveObjects.Add(root);
+        comicIntroRoot = root;
+        comicIntroRenderers = new List<SpriteRenderer>();
         int noPostLayer = LayerMask.NameToLayer("No Post Processing");
         if (noPostLayer >= 0) root.layer = noPostLayer;
 
@@ -101,23 +121,6 @@ public sealed class MummySkillVFX : MonoBehaviour
         root.transform.position = screenCenter;
 
         float pixelsPerUnit = Mathf.Max(1f, reference.pixelsPerUnit);
-        Sprite compositeSprite = Sprite.Create(
-            reference.texture,
-            new Rect(0f, 0f, reference.texture.width, reference.texture.height),
-            new Vector2(0.5f, 0.5f),
-            pixelsPerUnit,
-            0,
-            SpriteMeshType.FullRect);
-        compositeSprite.name = "Mummy Bandage Emphasis (Runtime)";
-
-        GameObject image = new GameObject("Mummy Bandage Emphasis", typeof(SpriteRenderer));
-        image.layer = root.layer;
-        image.transform.SetParent(root.transform, false);
-        SpriteRenderer renderer = image.GetComponent<SpriteRenderer>();
-        renderer.sprite = compositeSprite;
-        renderer.color = new Color(1f, 1f, 1f, 0f);
-        renderer.sortingOrder = ComicIntroSortingOrder;
-
         float viewportHeight = effectCamera != null && effectCamera.orthographic
             ? effectCamera.orthographicSize * 2f
             : 30f;
@@ -129,24 +132,96 @@ public sealed class MummySkillVFX : MonoBehaviour
         // Cover the entire camera so the source image's bandages enter from the
         // real screen edges, matching the authored 16:9 comic composition.
         float targetScale = Mathf.Max(viewportWidth / imageWorldWidth, viewportHeight / imageWorldHeight);
+        root.transform.localScale = Vector3.one * targetScale;
+
+        Vector2 atlasCenter = new Vector2(reference.texture.width, reference.texture.height) * 0.5f;
+        List<ComicBandage> parts = new List<ComicBandage>();
+        for (int i = 0; i < emphasisSprites.Length; i++)
+        {
+            Sprite sprite = emphasisSprites[i];
+            if (sprite == null || sprite.texture != reference.texture) continue;
+
+            Vector2 rectCenter = sprite.rect.center;
+            Vector3 finalPosition = new Vector3(
+                (rectCenter.x - atlasCenter.x) / pixelsPerUnit,
+                (rectCenter.y - atlasCenter.y) / pixelsPerUnit,
+                0f);
+            int side = GetComicEntrySide(sprite.rect, reference.texture.width, reference.texture.height);
+
+            GameObject pivot = new GameObject($"{sprite.name} Rush Pivot");
+            pivot.layer = root.layer;
+            pivot.transform.SetParent(root.transform, false);
+            pivot.transform.localPosition = finalPosition;
+
+            GameObject image = new GameObject(sprite.name, typeof(SpriteRenderer));
+            image.layer = root.layer;
+            image.transform.SetParent(pivot.transform, false);
+            image.transform.localPosition = new Vector3(
+                (sprite.pivot.x - sprite.rect.width * 0.5f) / pixelsPerUnit,
+                (sprite.pivot.y - sprite.rect.height * 0.5f) / pixelsPerUnit,
+                0f);
+
+            SpriteRenderer renderer = image.GetComponent<SpriteRenderer>();
+            renderer.sprite = sprite;
+            renderer.color = new Color(1f, 1f, 1f, 0f);
+            renderer.sortingOrder = ComicIntroSortingOrder + i;
+            comicIntroRenderers.Add(renderer);
+
+            float stretch = 1.10f + ((i * 7) % 4) * 0.015f;
+            Vector3 startScale = side <= 1
+                ? new Vector3(stretch, 0.98f, 1f)
+                : new Vector3(0.98f, stretch, 1f);
+            ComicBandage part = new ComicBandage
+            {
+                transform = pivot.transform,
+                renderer = renderer,
+                endPosition = finalPosition,
+                startPosition = GetComicStartPosition(
+                    sprite.rect,
+                    finalPosition,
+                    side,
+                    reference.texture.width,
+                    reference.texture.height,
+                    pixelsPerUnit),
+                startScale = startScale,
+                startRotation = (((i * 13) & 1) == 0 ? -1f : 1f) * (1.2f + ((i * 11) % 4) * 0.45f),
+                delay = side * 0.024f + ((i * 7) % 4) * 0.016f,
+                duration = 0.36f + ((i * 13) % 4) * 0.024f
+            };
+            part.transform.localPosition = part.startPosition;
+            part.transform.localScale = part.startScale;
+            part.transform.localRotation = Quaternion.Euler(0f, 0f, part.startRotation);
+            parts.Add(part);
+        }
+
+        if (parts.Count == 0)
+        {
+            ClearComicIntroImmediate();
+            yield break;
+        }
+
         float elapsed = 0f;
         bool impactPlayed = false;
-        while (elapsed < ComicIntroDuration)
+        while (elapsed < ComicIntroEnterDuration)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / ComicIntroDuration);
-            float rush = EaseOut(t);
-            float scale = Mathf.Lerp(targetScale * 1.42f, targetScale, rush);
-            root.transform.localScale = Vector3.one * scale;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                ComicBandage part = parts[i];
+                float t = Mathf.Clamp01((elapsed - part.delay) / part.duration);
+                float rush = ComicRush(t);
+                part.transform.localPosition = Vector3.LerpUnclamped(part.startPosition, part.endPosition, rush);
+                part.transform.localScale = Vector3.Lerp(part.startScale, Vector3.one, Smooth(t));
+                part.transform.localRotation = Quaternion.Euler(
+                    0f,
+                    0f,
+                    Mathf.Lerp(part.startRotation, 0f, Smooth(t)));
+                Color color = Color.white;
+                color.a = Smooth(Mathf.Clamp01(t / 0.20f));
+                part.renderer.color = color;
+            }
 
-            float fadeIn = Smooth(Mathf.Clamp01(t / 0.14f));
-            float fadeOut = 1f - Smooth(Mathf.Clamp01((t - 0.66f) / 0.34f));
-            float alpha = fadeIn * fadeOut;
-            Color color = Color.white;
-            color.a = alpha;
-            renderer.color = color;
-
-            if (!impactPlayed && t >= 0.56f)
+            if (!impactPlayed && elapsed >= 0.43f)
             {
                 impactPlayed = true;
                 CharacterSkillCameraImpact.Play(
@@ -159,8 +234,92 @@ public sealed class MummySkillVFX : MonoBehaviour
             yield return null;
         }
 
-        DestroyBatch(batch);
-        Destroy(compositeSprite);
+        for (int i = 0; i < parts.Count; i++)
+        {
+            ComicBandage part = parts[i];
+            part.transform.localPosition = part.endPosition;
+            part.transform.localScale = Vector3.one;
+            part.transform.localRotation = Quaternion.identity;
+            part.renderer.color = Color.white;
+        }
+    }
+
+    private static int GetComicEntrySide(Rect rect, float atlasWidth, float atlasHeight)
+    {
+        Vector2 center = rect.center;
+        float horizontal = (center.x - atlasWidth * 0.5f) / atlasWidth;
+        float vertical = (center.y - atlasHeight * 0.5f) / atlasHeight;
+        if (Mathf.Abs(horizontal) >= Mathf.Abs(vertical)) return horizontal < 0f ? 0 : 1;
+        return vertical < 0f ? 2 : 3;
+    }
+
+    private static Vector3 GetComicStartPosition(
+        Rect rect,
+        Vector3 finalPosition,
+        int side,
+        float atlasWidth,
+        float atlasHeight,
+        float pixelsPerUnit)
+    {
+        const float marginPixels = 110f;
+        Vector3 offset = Vector3.zero;
+        switch (side)
+        {
+            case 0: offset.x = -(rect.xMax + marginPixels) / pixelsPerUnit; break;
+            case 1: offset.x = (atlasWidth - rect.xMin + marginPixels) / pixelsPerUnit; break;
+            case 2: offset.y = -(rect.yMax + marginPixels) / pixelsPerUnit; break;
+            default: offset.y = (atlasHeight - rect.yMin + marginPixels) / pixelsPerUnit; break;
+        }
+        return finalPosition + offset;
+    }
+
+    private static float ComicRush(float t)
+    {
+        t = Mathf.Clamp01(t);
+        if (t < 0.78f) return Mathf.Lerp(0f, 1.055f, EaseOut(t / 0.78f));
+        return Mathf.Lerp(1.055f, 1f, Smooth((t - 0.78f) / 0.22f));
+    }
+
+    private IEnumerator FadeComicIntro()
+    {
+        GameObject root = comicIntroRoot;
+        List<SpriteRenderer> renderers = comicIntroRenderers;
+        comicIntroRoot = null;
+        comicIntroRenderers = null;
+        if (root == null) yield break;
+
+        float elapsed = 0f;
+        while (elapsed < ComicIntroFadeDuration && root != null)
+        {
+            elapsed += Time.deltaTime;
+            float alpha = 1f - Smooth(Mathf.Clamp01(elapsed / ComicIntroFadeDuration));
+            if (renderers != null)
+            {
+                for (int i = 0; i < renderers.Count; i++)
+                {
+                    SpriteRenderer renderer = renderers[i];
+                    if (renderer == null) continue;
+                    Color color = Color.white;
+                    color.a = alpha;
+                    renderer.color = color;
+                }
+            }
+            yield return null;
+        }
+
+        liveObjects.Remove(root);
+        if (root != null) Destroy(root);
+    }
+
+    private void ClearComicIntroImmediate()
+    {
+        if (comicIntroRoot != null)
+        {
+            liveObjects.Remove(comicIntroRoot);
+            Destroy(comicIntroRoot);
+        }
+        comicIntroRoot = null;
+        comicIntroRenderers = null;
     }
 
     private static Camera FindEffectCamera(int noPostLayer)
@@ -183,6 +342,8 @@ public sealed class MummySkillVFX : MonoBehaviour
         IEnumerator pulseRoutine,
         System.Action onCovered)
     {
+        if (comicIntroRoot != null) StartCoroutine(FadeComicIntro());
+
         if (pieceRoot == null || pieceRoot.childCount == 0)
         {
             onCovered?.Invoke();
@@ -251,11 +412,12 @@ public sealed class MummySkillVFX : MonoBehaviour
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / DissolveDuration);
+            float tailAdvance = Smooth(t);
 
             for (int i = 0; i < ribbons.Length; i++)
             {
-                UpdateRibbon(ribbons[i], 1f, 0f, false);
-                SetRibbonTailDissolve(ribbons[i], t);
+                UpdateRibbon(ribbons[i], 1f, 0f, false, tailAdvance);
+                SetRibbonTailDissolve(ribbons[i], DissolveTailFeather);
             }
             yield return null;
         }
@@ -328,7 +490,7 @@ public sealed class MummySkillVFX : MonoBehaviour
         line.SetPropertyBlock(properties);
     }
 
-    private void UpdateRibbon(Ribbon ribbon, float progress, float elapsed, bool wriggle)
+    private void UpdateRibbon(Ribbon ribbon, float progress, float elapsed, bool wriggle, float tailAdvance = 0f)
     {
         if (ribbon == null) return;
         Vector3 end = ribbon.target != null ? ribbon.target.position : ribbon.fallbackTarget;
@@ -337,9 +499,17 @@ public sealed class MummySkillVFX : MonoBehaviour
         Vector3 direction = (end - start).normalized;
         Vector3 perpendicular = Vector3.Cross(direction, Vector3.forward);
         float entry = GetClipEntry(start, end, ribbon.clipRect);
-        float head = Mathf.Max(0.001f, progress);
+        // Reveal is measured from the clip boundary, not the raw start-to-end
+        // parameter, so ribbons with a longer offscreen lead-in (e.g. the wider
+        // left extension) still finish filling their on-grid stretch on the same
+        // schedule as the others instead of lagging behind.
+        float head = Mathf.Max(entry + 0.001f, Mathf.Lerp(entry, 1f, progress));
+        // During the dissolve, the drawn tail retreats from the clip boundary
+        // toward the captured piece instead of just fading in place, so the
+        // shrinking ribbon visibly pulls the eye in toward the grid.
+        float tailStart = Mathf.Lerp(entry, head, Mathf.Clamp01(tailAdvance));
 
-        bool visible = head > entry;
+        bool visible = head > tailStart + 0.0005f;
         if (ribbon.outline != null) ribbon.outline.enabled = visible;
         if (ribbon.cloth != null) ribbon.cloth.enabled = visible;
         if (!visible) return;
@@ -349,7 +519,7 @@ public sealed class MummySkillVFX : MonoBehaviour
         for (int i = 0; i < clothPoints.Length; i++)
         {
             float local = i / (clothPoints.Length - 1f);
-            float pathPosition = Mathf.Lerp(entry, head, local);
+            float pathPosition = Mathf.Lerp(tailStart, head, local);
             Vector3 point = Vector3.Lerp(start, end, pathPosition);
             if (wriggle)
             {
@@ -388,6 +558,9 @@ public sealed class MummySkillVFX : MonoBehaviour
     {
         const float minimumVisibleLength = 7.25f;
         const float outsideExtension = 3.25f;
+        // The left ribbon (side 0) reads better starting noticeably further off-screen
+        // than the other three, so it gets extra outward push beyond the shared amount.
+        const float leftOutsideExtensionBonus = 3.0f;
         Vector3 anchor;
 
         if (side <= 1)
@@ -425,7 +598,8 @@ public sealed class MummySkillVFX : MonoBehaviour
                 : side == 1 ? Vector3.right
                 : side == 2 ? Vector3.up
                 : Vector3.down;
-        return anchor + outward * outsideExtension;
+        float extension = outsideExtension + (side == 0 ? leftOutsideExtensionBonus : 0f);
+        return anchor + outward * extension;
     }
 
     private static float ChooseFartherCoordinate(
@@ -646,5 +820,7 @@ public sealed class MummySkillVFX : MonoBehaviour
         for (int i = liveObjects.Count - 1; i >= 0; i--)
             if (liveObjects[i] != null) Destroy(liveObjects[i]);
         liveObjects.Clear();
+        comicIntroRoot = null;
+        comicIntroRenderers = null;
     }
 }

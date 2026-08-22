@@ -68,7 +68,7 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
 
     public void PlayMummyLockImpact(int target, Vector3 position)
     {
-        CharacterSkillCameraImpact.Play(target, MummyColor, 1.05f);
+        CharacterSkillCameraImpact.Play(target, MummyColor, 1.05f, showBorder: false);
         StartCoroutine(GlowBurst(position, MummyColor, 3.6f, 0.4f));
     }
 
@@ -216,19 +216,19 @@ public sealed class CharacterSkillPresentation : MonoBehaviour
                 motes.Add(CreateGlow("MummyBandageMote", start, 0.5f, bandageColor, EffectSortingOrder + 5));
                 moteTargets.Add(cells[c]);
                 moteStarts.Add(start);
-                moteDelays.Add(c * 0.05f + d * 0.03f);
+                moteDelays.Add(c * 0.017f + d * 0.01f);
             }
         }
 
         float elapsed = 0f;
-        const float creepDuration = 1.5f;
+        const float creepDuration = 0.5f;
         while (elapsed < creepDuration)
         {
             elapsed += Time.deltaTime;
             for (int i = 0; i < motes.Count; i++)
             {
                 if (motes[i] == null || moteTargets[i] == null) continue;
-                float t = EaseInOut(Mathf.Clamp01((elapsed - moteDelays[i]) / (creepDuration - 0.1f)));
+                float t = EaseInOut(Mathf.Clamp01((elapsed - moteDelays[i]) / (creepDuration - 0.033f)));
                 Vector3 end = moteTargets[i].position;
                 Vector3 control = (moteStarts[i] + end) * 0.5f + Vector3.up * 0.6f;
                 motes[i].transform.position = Bezier(moteStarts[i], control, end, t);

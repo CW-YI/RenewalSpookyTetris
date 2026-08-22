@@ -408,7 +408,7 @@ public class Mummy : MonoBehaviour
             yield break;
         }
 
-        yield return new WaitForSeconds(0.35f); // 붕대가 다 감긴 뒤 잠시 정지했다가 옮겨가는 여유
+        yield return new WaitForSeconds(0.1f); // 붕대가 다 감긴 뒤 잠시 정지했다가 옮겨가는 여유
 
         if (target == 1) yield return LockCapturedPiece_Player1(spawner1, lockedBlock1);
         else yield return LockCapturedPiece_Player2(spawner2, lockedBlock2);
@@ -598,7 +598,7 @@ public class Mummy : MonoBehaviour
         Vector3 control = (startCenter + endCenter) * 0.5f + Vector3.up * (Mathf.Max(2.5f, (endCenter - startCenter).magnitude * 0.5f));
 
         float elapsed = 0f;
-        const float carryDuration = 1.3f;
+        const float carryDuration = 0.4f;
         while (elapsed < carryDuration)
         {
             elapsed += Time.deltaTime;

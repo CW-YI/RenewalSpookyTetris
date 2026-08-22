@@ -5173,6 +5173,29 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   emphasisSprites:
   - {fileID: -3483434352632829442, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 1622828674528875507, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 8464845874752702271, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -903145830050447146, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -7342628163143335732, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 8727592047200287185, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 1338636847867822678, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -952448506632139664, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 1792698220314557710, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -284289657813752357, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -8622511628115209716, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -6711124253116244866, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 7278273072672516822, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -6931653066138895763, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 1415454805703725905, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -6334970460098542255, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 1334830140353075990, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -1135857697407113292, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -6437079034665687968, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 4051396021740282724, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -7845592901228459476, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 2661690079499383270, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: -7428381590657115464, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
+  - {fileID: 4973376727515566370, guid: acd4a1618b164a44c9ee30dff09d34e2, type: 3}
 --- !u!1 &816615698
 GameObject:
   m_ObjectHideFlags: 0
