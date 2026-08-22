@@ -1438,25 +1438,113 @@ public sealed class PvEPrototypeController : MonoBehaviour
         foreach (Player1_TetrisBlock block in FindObjectsByType<Player1_TetrisBlock>())
             block.enabled = false;
 
-        ResultScreen sharedResult = lineController != null && lineController.resultScreen != null
-            ? lineController.resultScreen.GetComponent<ResultScreen>()
-            : FindAnyObjectByType<ResultScreen>(FindObjectsInactive.Include);
+        StartCoroutine(PlayPvEWinnerCinematic(victory));
+    }
 
-        if (sharedResult != null)
+    private IEnumerator PlayPvEWinnerCinematic(bool victory)
+    {
+        playerSpawner?.ClearAllVisuals();
+        if (lineController != null)
         {
-            playerSpawner?.ClearAllVisuals();
-            startGameMatch?.HideGameBoards();
-            ClearAnimatedMonster();
-            if (overlayCanvas != null) overlayCanvas.gameObject.SetActive(false);
-            sharedResult.ShowPvEResult(victory);
-            return;
+            if (lineController.player1Canvas != null) lineController.player1Canvas.SetActive(false);
+            if (lineController.player2Canvas != null) lineController.player2Canvas.SetActive(false);
+        }
+        if (overlayCanvas != null) overlayCanvas.gameObject.SetActive(false);
+
+        Camera camera = lineController != null && lineController.zoomCamera != null
+            ? lineController.zoomCamera
+            : Camera.main;
+        if (camera == null)
+        {
+            yield return new WaitForSecondsRealtime(2f);
+            ReturnToLobby();
+            yield break;
         }
 
-        // 씬에 공용 결과 화면이 없는 경우에만 기존 프로토타입 패널을 사용합니다.
-        resultPanel.SetActive(true);
-        resultText.text = victory
-            ? "PVE CLEAR!\n장산범을 처치했습니다"
-            : "GAME OVER\n다시 도전해보세요";
+        Vector3 initialCameraPosition = camera.transform.position;
+        float initialCameraSize = camera.orthographicSize;
+        Vector3 focusPoint;
+        Vector3 targetCameraPosition;
+
+        if (victory)
+        {
+            Animator winnerAnimator = null;
+            if (lineController != null
+                && lineController.Player1SDAnim != null
+                && lineController.player1Index >= 0
+                && lineController.player1Index < lineController.Player1SDAnim.Length)
+            {
+                winnerAnimator = lineController.Player1SDAnim[lineController.player1Index];
+            }
+
+            if (winnerAnimator != null)
+            {
+                winnerAnimator.gameObject.SetActive(true);
+                winnerAnimator.SetTrigger("Win");
+            }
+
+            ClearAnimatedMonster();
+            targetCameraPosition = new Vector3(9f, 5f, initialCameraPosition.z);
+            focusPoint = new Vector3(9f, 13f, 0f);
+        }
+        else
+        {
+            if (activeMonsterAnimator != null)
+                activeMonsterAnimator.Play("jangsanbeom_atk", 0, 0f);
+
+            focusPoint = activeMonsterRig != null
+                ? GetMonsterVisualCenter(activeMonsterRig)
+                : new Vector3(36f, 13f, 0f);
+            targetCameraPosition = new Vector3(focusPoint.x, focusPoint.y, initialCameraPosition.z);
+        }
+
+        Material maskMaterial = lineController != null ? lineController.circleMaskMaterial : null;
+        GameObject circleWipe = lineController != null ? lineController.CircleWipe : null;
+        if (circleWipe != null) circleWipe.SetActive(true);
+        if (maskMaterial != null)
+        {
+            maskMaterial.SetFloat("_Cutoff", 1.5f);
+            maskMaterial.SetVector("_Center", camera.WorldToViewportPoint(focusPoint));
+        }
+
+        const float zoomDuration = 1.8f;
+        float elapsed = 0f;
+        while (elapsed < zoomDuration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / zoomDuration));
+            camera.transform.position = Vector3.Lerp(initialCameraPosition, targetCameraPosition, t);
+            camera.orthographicSize = Mathf.Lerp(initialCameraSize, 5f, t);
+            if (maskMaterial != null) maskMaterial.SetFloat("_Cutoff", Mathf.Lerp(1.5f, 0.2f, t));
+            yield return null;
+        }
+
+        yield return new WaitForSecondsRealtime(2.5f);
+
+        const float zoomOutDuration = 1.2f;
+        elapsed = 0f;
+        while (elapsed < zoomOutDuration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / zoomOutDuration));
+            camera.transform.position = Vector3.Lerp(targetCameraPosition, initialCameraPosition, t);
+            camera.orthographicSize = Mathf.Lerp(5f, initialCameraSize, t);
+            if (maskMaterial != null) maskMaterial.SetFloat("_Cutoff", Mathf.Lerp(0.2f, 1.5f, t));
+            yield return null;
+        }
+
+        if (circleWipe != null) circleWipe.SetActive(false);
+        ReturnToLobby();
+    }
+
+    private static Vector3 GetMonsterVisualCenter(GameObject monsterRig)
+    {
+        SpriteRenderer[] renderers = monsterRig.GetComponentsInChildren<SpriteRenderer>(true);
+        if (renderers.Length == 0) return monsterRig.transform.position;
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+        return bounds.center;
     }
 
     public void Retry()
