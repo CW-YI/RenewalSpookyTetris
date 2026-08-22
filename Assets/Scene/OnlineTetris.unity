@@ -9077,7 +9077,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::OnlineManager
   autoStartLocalTestOnPlay: 1
-  localTestCharacter: 3
+  localTestCharacter: 0
   sessionSyncPrefab:
     RawGuidValue: 9f8904049fa33dc41aba5b8c146653b5
   isReadyToStart: 0

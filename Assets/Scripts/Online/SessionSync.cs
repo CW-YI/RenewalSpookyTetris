@@ -115,9 +115,19 @@ public class SessionSync : NetworkBehaviour
     #region 캐릭터: Puppeteer
     public event Action OnPuppeteerSetBoolAsTrueP1;
     public event Action OnPuppeteerSetBoolAsTrueP2;
+    public event Action<int, float, float, float, float, float, float, float, float, int, int, int, int, int, int, int, int> OnPuppeteerActiveVisual;
 
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Puppeteer_SetBoolAsTrueP1() => OnPuppeteerSetBoolAsTrueP1?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Puppeteer_SetBoolAsTrueP2() => OnPuppeteerSetBoolAsTrueP2?.Invoke();
+    // 실제 그리드 재배치/줄삭제는 기존 RPC_TetrominoLockedCell/RPC_TetrominoLineDeleted로 이미
+    // 양쪽에 동기화된다. 이 RPC는 그 결과에 맞춰 상대방 화면에서도 마리오네트 막대/붉은 실 연출을
+    // 재생하기 위한 것으로, 소스(4개)와 목적지(4개) 좌표만 담아 순수하게 시각 연출만 트리거한다.
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Puppeteer_ActiveVisual(
+        int player,
+        float sx0, float sy0, float sx1, float sy1, float sx2, float sy2, float sx3, float sy3,
+        int dx0, int dy0, int dx1, int dy1, int dx2, int dy2, int dx3, int dy3)
+        => OnPuppeteerActiveVisual?.Invoke(player, sx0, sy0, sx1, sy1, sx2, sy2, sx3, sy3, dx0, dy0, dx1, dy1, dx2, dy2, dx3, dy3);
     #endregion
 
     #region 캐릭터: Witch

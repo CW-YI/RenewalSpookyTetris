@@ -20,7 +20,7 @@ public sealed class GhostSkillVFX : MonoBehaviour
     private const float GridDockYOffset = 4f;
     private const float AppearDuration = 0.5f;
     private const float ApproachDuration = 0.95f;
-    private const float TravelDuration = 1.55f;
+    private const float TravelDuration = 1.0f;
     // Total time for the drain/fill phases together, split evenly across however many
     // rows are being transferred, so the whole skill takes the same time whether it
     // moves 1 row or many rows.

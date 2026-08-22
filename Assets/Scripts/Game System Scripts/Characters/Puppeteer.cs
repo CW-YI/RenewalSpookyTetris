@@ -56,6 +56,7 @@ public class Puppeteer : MonoBehaviour
         subscribedSession = session;
         session.OnPuppeteerSetBoolAsTrueP1 += HandleSetBoolAsTrueP1;
         session.OnPuppeteerSetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
+        session.OnPuppeteerActiveVisual += HandlePuppeteerActiveVisual;
     }
 
     private void UnsubscribeSession()
@@ -63,6 +64,7 @@ public class Puppeteer : MonoBehaviour
         if (subscribedSession == null) return;
         subscribedSession.OnPuppeteerSetBoolAsTrueP1 -= HandleSetBoolAsTrueP1;
         subscribedSession.OnPuppeteerSetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
+        subscribedSession.OnPuppeteerActiveVisual -= HandlePuppeteerActiveVisual;
         subscribedSession = null;
     }
 
@@ -132,8 +134,9 @@ public class Puppeteer : MonoBehaviour
         }
         else if (OnlineManager.LocalSelectedCharacterName != "Puppeteer") return;
 
-        // 참고: 원본 코드에도 이 스킬은 네트워크 RPC 없이 로컬에서만 grid 배열을 재배치합니다.
-        // (상대방 화면에는 반영되지 않는 원본의 동작을 그대로 유지했습니다.)
+        // 그리드 재배치 자체는 실제 조각 데이터를 쥐고 있는 이 클라이언트에서만 계산할 수 있어 로컬에서
+        // 진행하지만, 결과는 NotifyLocked(-> RPC_TetrominoLockedCell)로, 연출은 RPC_Puppeteer_ActiveVisual로
+        // 각각 상대에게 브로드캐스트되어 상대 화면에도 동일하게 반영/재생된다.
         if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 1 : OnlineManager.Instance.IsMasterClient) && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
             int count = 0;
@@ -173,6 +176,19 @@ public class Puppeteer : MonoBehaviour
                 // 중일 때는 DeleteBlock에서 바로 스폰하지 않고 연출이 완전히 끝난 뒤에 스폰한다.
                 if (skillVfx != null) skillVfx.PlayActive(1, animator_p1, blocks, sourcePositions, destinationPositions, clearCompletedLines, () => spawner.NewTetromino());
                 else { StartCoroutine(clearCompletedLines()); spawner.NewTetromino(); }
+                // 그리드 재배치/줄삭제 자체는 NotifyLocked -> RPC_TetrominoLockedCell / RPC_TetrominoLineDeleted로
+                // 이미 상대에게 동기화되지만, 실/마리오네트 막대 연출은 이 클라이언트에서만 재생되고 있었다.
+                // 상대 화면에서도 같은 연출을 볼 수 있도록 소스/목적지 좌표를 브로드캐스트한다.
+                Session?.RPC_Puppeteer_ActiveVisual(
+                    1,
+                    sourcePositions[0].x, sourcePositions[0].y,
+                    sourcePositions[1].x, sourcePositions[1].y,
+                    sourcePositions[2].x, sourcePositions[2].y,
+                    sourcePositions[3].x, sourcePositions[3].y,
+                    Mathf.RoundToInt(destinationPositions[0].x), Mathf.RoundToInt(destinationPositions[0].y),
+                    Mathf.RoundToInt(destinationPositions[1].x), Mathf.RoundToInt(destinationPositions[1].y),
+                    Mathf.RoundToInt(destinationPositions[2].x), Mathf.RoundToInt(destinationPositions[2].y),
+                    Mathf.RoundToInt(destinationPositions[3].x), Mathf.RoundToInt(destinationPositions[3].y));
                 spawner.NotifyLocked(
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
@@ -220,6 +236,19 @@ public class Puppeteer : MonoBehaviour
                 // 중일 때는 DeleteBlock에서 바로 스폰하지 않고 연출이 완전히 끝난 뒤에 스폰한다.
                 if (skillVfx != null) skillVfx.PlayActive(2, animator_p2, blocks, sourcePositions, destinationPositions, clearCompletedLines, () => spawner.NewTetromino());
                 else { StartCoroutine(clearCompletedLines()); spawner.NewTetromino(); }
+                // 그리드 재배치/줄삭제 자체는 NotifyLocked -> RPC_TetrominoLockedCell / RPC_TetrominoLineDeleted로
+                // 이미 상대에게 동기화되지만, 실/마리오네트 막대 연출은 이 클라이언트에서만 재생되고 있었다.
+                // 상대 화면에서도 같은 연출을 볼 수 있도록 소스/목적지 좌표를 브로드캐스트한다.
+                Session?.RPC_Puppeteer_ActiveVisual(
+                    2,
+                    sourcePositions[0].x, sourcePositions[0].y,
+                    sourcePositions[1].x, sourcePositions[1].y,
+                    sourcePositions[2].x, sourcePositions[2].y,
+                    sourcePositions[3].x, sourcePositions[3].y,
+                    Mathf.RoundToInt(destinationPositions[0].x), Mathf.RoundToInt(destinationPositions[0].y),
+                    Mathf.RoundToInt(destinationPositions[1].x), Mathf.RoundToInt(destinationPositions[1].y),
+                    Mathf.RoundToInt(destinationPositions[2].x), Mathf.RoundToInt(destinationPositions[2].y),
+                    Mathf.RoundToInt(destinationPositions[3].x), Mathf.RoundToInt(destinationPositions[3].y));
                 spawner.NotifyLocked(
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
@@ -231,6 +260,37 @@ public class Puppeteer : MonoBehaviour
         }
     }
     #endregion
+
+    // 실제로 조각을 쥐고 있던 클라이언트(방금 UseActive에서 이미 실물 블록으로 연출을 재생한 쪽)는
+    // 다시 재생할 필요가 없으므로 건너뛰고, 그 결과를 구경하는 반대쪽 클라이언트에서만 고스트 전용으로
+    // 같은 연출을 재생한다. 반대쪽엔 실제 블록 Transform이 없으므로(그리드 반영은 RPC_TetrominoLockedCell로
+    // 뒤이어 별도 처리됨), 이동 중인 조각의 원격 미러(RemoteMirrorTransform)에서 스프라이트만 빌려 온다.
+    void HandlePuppeteerActiveVisual(
+        int player,
+        float sx0, float sy0, float sx1, float sy1, float sx2, float sy2, float sx3, float sy3,
+        int dx0, int dy0, int dx1, int dy1, int dx2, int dy2, int dx3, int dy3)
+    {
+        if (OnlineManager.Instance == null || LocalTwoPlayerMode.IsActive || OnlineManager.IsLocalTestMode) return;
+
+        bool isOwner = player == 1 ? OnlineManager.Instance.IsMasterClient : !OnlineManager.Instance.IsMasterClient;
+        if (isOwner) return;
+
+        Animator animator = player == 1 ? animator_p1 : animator_p2;
+        if (animator != null) animator.SetTrigger("Attack");
+
+        Transform mirror = player == 1
+            ? FindAnyObjectByType<Player1_TetrominoSpawner>()?.RemoteMirrorTransform
+            : FindAnyObjectByType<Player2_TetrominoSpawner>()?.RemoteMirrorTransform;
+
+        Transform[] blocks = new Transform[4];
+        if (mirror != null)
+            for (int i = 0; i < 4 && i < mirror.childCount; i++) blocks[i] = mirror.GetChild(i);
+
+        Vector3[] sourcePositions = { new Vector3(sx0, sy0, 0f), new Vector3(sx1, sy1, 0f), new Vector3(sx2, sy2, 0f), new Vector3(sx3, sy3, 0f) };
+        Vector3[] destinationPositions = { new Vector3(dx0, dy0, 0f), new Vector3(dx1, dy1, 0f), new Vector3(dx2, dy2, 0f), new Vector3(dx3, dy3, 0f) };
+
+        skillVfx?.PlayActive(player, animator, blocks, sourcePositions, destinationPositions);
+    }
 
     private bool HasFourEmptyCells(Transform[,] grid, int left, int right, int bottom, int top)
     {

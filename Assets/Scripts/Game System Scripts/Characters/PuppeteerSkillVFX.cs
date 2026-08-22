@@ -251,9 +251,9 @@ public class PuppeteerSkillVFX : MonoBehaviour
 
         if (bobRoutine != null) StopCoroutine(bobRoutine);
 
-        // 실이 완전히 사라진 뒤에야 막대가 투명해지기 시작하도록 순서대로 재생한다(동시에 재생하지 않음).
+        // 실이 완전히 사라진 뒤에야 막대가 걷히기 시작하도록 순서대로 재생한다(동시에 재생하지 않음).
         yield return FadeLines(0.4f, captureThreads, new List<LineRenderer>(), null);
-        if (controllerBar != null) yield return FadeControllerBar(controllerBar, 0.4f);
+        if (controllerBar != null) yield return FlyUpAndDestroy(controllerBar, 0.4f);
         for (int i = 0; i < visuals.Count; i++) RestoreBlock(visuals[i]);
 
         // 정상적으로 끝까지 다 돌았으니 더 이상 취소 대상이 아니다.
@@ -691,18 +691,25 @@ public class PuppeteerSkillVFX : MonoBehaviour
         }
     }
 
-    private IEnumerator FadeControllerBar(SpriteRenderer controllerBar, float duration)
+    // 등장할 때 위에서 떨어져 내려온 것과 대칭이 되도록, 퇴장할 때는 실이 다시 감기듯 화면
+    // 위쪽으로 빨려 올라가며 사라진다. 가속하며 올라가다가 화면 밖으로 빠지기 직전에만
+    // 짧게 페이드아웃해서, 사라지는 순간이 갑작스러운 팝(pop)처럼 보이지 않게 한다.
+    private IEnumerator FlyUpAndDestroy(SpriteRenderer controllerBar, float duration)
     {
         if (controllerBar == null) yield break;
-        Color start = controllerBar.color;
-        Vector3 startScale = controllerBar.transform.localScale;
+        Vector3 startPosition = controllerBar.transform.position;
+        Color startColor = controllerBar.color;
+        float screenTopY = GetScreenTopWorldY(startPosition.y + 6f);
+        Vector3 endPosition = new Vector3(startPosition.x, screenTopY + OffScreenBuffer, startPosition.z);
+
         float elapsed = 0f;
         while (elapsed < duration && controllerBar != null)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / duration);
-            controllerBar.color = new Color(start.r, start.g, start.b, Mathf.Lerp(start.a, 0f, t));
-            controllerBar.transform.localScale = Vector3.Lerp(startScale, startScale * 0.92f, t);
+            float t = EaseIn(Mathf.Clamp01(elapsed / duration));
+            controllerBar.transform.position = Vector3.Lerp(startPosition, endPosition, t);
+            float fadeT = Mathf.Clamp01((t - 0.55f) / 0.45f);
+            controllerBar.color = new Color(startColor.r, startColor.g, startColor.b, Mathf.Lerp(startColor.a, 0f, fadeT));
             yield return null;
         }
         if (controllerBar != null) DestroyTracked(controllerBar.gameObject);
@@ -848,6 +855,7 @@ public class PuppeteerSkillVFX : MonoBehaviour
 
     private static float EaseOut(float t) => 1f - (1f - t) * (1f - t);
     private static float EaseInOut(float t) => t * t * (3f - 2f * t);
+    private static float EaseIn(float t) => t * t;
 
     // 목표값을 살짝 지나쳤다가 되돌아오는 오버슈트 이징. 막대가 팝인할 때 "확 커지는" 임팩트를 준다.
     private static float EaseOutBack(float t)

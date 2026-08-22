@@ -67,7 +67,7 @@ public sealed class WitchSkillVFX : MonoBehaviour
             TriggerCharacterEmphasis(animator.transform);
         }
 
-        activeRoutines[player] = StartCoroutine(ActiveRoutine(player, trashGauge, Mathf.Clamp01(startingGaugeValue)));
+        activeRoutines[player] = StartCoroutine(ActiveRoutine(player, blockedRows, trashGauge, Mathf.Clamp01(startingGaugeValue)));
     }
 
     private void CancelActive(int player)
@@ -84,7 +84,7 @@ public sealed class WitchSkillVFX : MonoBehaviour
         }
     }
 
-    private IEnumerator ActiveRoutine(int player, Slider trashGauge, float startingGaugeValue)
+    private IEnumerator ActiveRoutine(int player, int blockedRows, Slider trashGauge, float startingGaugeValue)
     {
         Vector3 boardCenter = BoardCenter(player, 9f);
         Vector3 screenCenter = ViewportWorldPosition(new Vector2(0.5f, 0.52f), boardCenter);
@@ -112,7 +112,7 @@ public sealed class WitchSkillVFX : MonoBehaviour
         broom.transform.rotation = Quaternion.Euler(0f, 0f, 12f);
 
         float elapsed = 0f;
-        const float perspectiveFlybyDuration = 1.45f;
+        const float perspectiveFlybyDuration = 1.2f;
         while (elapsed < perspectiveFlybyDuration && broom != null)
         {
             elapsed += Time.deltaTime;
@@ -190,9 +190,15 @@ public sealed class WitchSkillVFX : MonoBehaviour
         broom.transform.rotation = Quaternion.Euler(0f, 0f, -90f);
         broom.transform.localScale = restScale;
 
-        // Each downward broom stroke removes one unmistakable quarter of the bar.
-        const float sweepDuration = 2.2f;
-        const int sweepPasses = 4;
+        // One stroke (and one camera shake) per row being cleared. Up to the original
+        // 4-row reference count, each stroke keeps the original per-row pace (so 1 row
+        // is a single quick stroke, not a stretched-out 4-row sweep). Past 4 rows the
+        // total is capped at the original 4-row total and split across however many
+        // rows there are, so it never grows longer than that regardless of row count.
+        const float referenceSweepDuration = 2.2f;
+        const int referencePasses = 4;
+        int sweepPasses = Mathf.Max(1, blockedRows);
+        float sweepDuration = Mathf.Min(sweepPasses, referencePasses) * (referenceSweepDuration / referencePasses);
         elapsed = 0f;
         int lastPass = -1;
         while (elapsed < sweepDuration && broom != null)
