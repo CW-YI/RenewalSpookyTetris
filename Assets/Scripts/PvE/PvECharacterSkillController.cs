@@ -1,4 +1,3 @@
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -16,9 +15,6 @@ public sealed class PvECharacterSkillController : MonoBehaviour
     private Player1_TetrominoSpawner playerSpawner;
     private Animator skillAnimator;
     private GameObject mummyBoundaryPrefab;
-    private GameObject witchDefenseUi;
-    private TextMeshProUGUI witchDefenseText;
-
     private string selectedCharacter;
     private float witchDefenseGauge;
     private int witchGarbageLinesCleared;
@@ -84,8 +80,6 @@ public sealed class PvECharacterSkillController : MonoBehaviour
             case "Witch":
                 gameCharacter.ConfigureSkill(1, 2f, 2);
                 witchDefenseGauge = 0f;
-                if (witchDefenseUi != null) witchDefenseUi.SetActive(true);
-                RefreshWitchDefenseUi();
                 battle?.AddStartingGarbageRows(WitchRequiredGarbageLines);
                 break;
 
@@ -140,8 +134,6 @@ public sealed class PvECharacterSkillController : MonoBehaviour
             if (selectedCharacter == "Witch")
             {
                 skillAnimator = component.animator_p1;
-                witchDefenseUi = component.p1_defense_UI;
-                witchDefenseText = component.p1_defense_text;
             }
             component.enabled = false;
             Destroy(component);
@@ -190,7 +182,6 @@ public sealed class PvECharacterSkillController : MonoBehaviour
         if (blocked <= 0) return false;
 
         witchDefenseGauge = Mathf.Max(0f, witchDefenseGauge - blocked);
-        RefreshWitchDefenseUi();
         return true;
     }
 
@@ -243,7 +234,7 @@ public sealed class PvECharacterSkillController : MonoBehaviour
         return true;
     }
 
-    private void HandleSpecialColorLineCleared()
+    private void HandleSpecialColorLineCleared(int row)
     {
         if (!PvEMode.IsActive || selectedCharacter != "Puppeteer") return;
         battle?.QueueCharacterBonusDamage(20, 1);
@@ -255,7 +246,6 @@ public sealed class PvECharacterSkillController : MonoBehaviour
 
         witchGarbageLinesCleared = Mathf.Min(WitchRequiredGarbageLines, witchGarbageLinesCleared + rows);
         witchDefenseGauge = Mathf.Min(5f, witchDefenseGauge + rows * 0.5f);
-        RefreshWitchDefenseUi();
 
         if (!witchPurificationTriggered && witchGarbageLinesCleared >= WitchRequiredGarbageLines)
             witchPurificationTriggered = battle != null && battle.TriggerWitchGrandPurification();
@@ -271,11 +261,6 @@ public sealed class PvECharacterSkillController : MonoBehaviour
                 ? gameCharacter.player1_skillGauge_4
                 : gameCharacter.player1_skillGauge_6;
         if (gauge != null) gauge.fillAmount = amount;
-    }
-
-    private void RefreshWitchDefenseUi()
-    {
-        if (witchDefenseText != null) witchDefenseText.text = witchDefenseGauge.ToString("0.#");
     }
 
     private void ApplyMummyBoardBounds()
