@@ -113,9 +113,14 @@ public class SessionSync : NetworkBehaviour
     #endregion
 
     #region 캐릭터: Puppeteer
+    public delegate void PuppeteerActiveVisualHandler(
+        int player,
+        float sx0, float sy0, float sx1, float sy1, float sx2, float sy2, float sx3, float sy3,
+        int dx0, int dy0, int dx1, int dy1, int dx2, int dy2, int dx3, int dy3);
+
     public event Action OnPuppeteerSetBoolAsTrueP1;
     public event Action OnPuppeteerSetBoolAsTrueP2;
-    public event Action<int, float, float, float, float, float, float, float, float, int, int, int, int, int, int, int, int> OnPuppeteerActiveVisual;
+    public event PuppeteerActiveVisualHandler OnPuppeteerActiveVisual;
 
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Puppeteer_SetBoolAsTrueP1() => OnPuppeteerSetBoolAsTrueP1?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Puppeteer_SetBoolAsTrueP2() => OnPuppeteerSetBoolAsTrueP2?.Invoke();

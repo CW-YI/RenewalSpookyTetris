@@ -1,28 +1,40 @@
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Rebuilds the OnlineLobby entry menu without deleting the legacy art or room-flow UI.
-/// The old image buttons are disabled; their LobbyGameMatch actions remain the source of truth.
+/// Drives the OnlineLobby entry menu that is baked into the scene (MainLobbyMenuRoot).
+/// Clicking "Online 2P" slides Offline/BossMode out to the left and Setting/Quit out to
+/// the right, while Create/Enter/Quick Match slide in together as a column on the right;
+/// clicking it again (or returning from a room flow) reverses the exact same animation.
 /// </summary>
 public sealed class MainLobbyMenu : MonoBehaviour
 {
-    private static readonly Color PanelColor = new Color(0.055f, 0.035f, 0.11f, 0.9f);
-    private static readonly Color ButtonColor = new Color(0.22f, 0.105f, 0.34f, 0.98f);
-    private static readonly Color ButtonHoverColor = new Color(0.42f, 0.2f, 0.58f, 1f);
-    private static readonly Color AccentColor = new Color(0.78f, 0.44f, 1f, 1f);
+    private static readonly Color OnlineActiveColor = new Color(1f, 0.85f, 0.5f, 1f);
+    private const float SlideDistance = 1400f;
+    private const float SlideDuration = 0.32f;
+    private const float RightColumnSpacing = 320f;
 
     public static MainLobbyMenu Instance { get; private set; }
 
     [SerializeField] private LobbyGameMatch lobby;
-    private TMP_FontAsset font;
     [SerializeField] private GameObject mainPanel;
-    [SerializeField] private GameObject onlinePanel;
     [SerializeField] private TextMeshProUGUI statusText;
     [SerializeField] private Button[] mainButtons;
+    [SerializeField] private Button onlineCreateRoomButton;
+    [SerializeField] private Button onlineEnterRoomButton;
+    [SerializeField] private Button onlineQuickMatchButton;
+
     private bool isStartingLocal;
+    private bool onlineModeActive;
+    private bool transitionCached;
+    private Coroutine transitionRoutine;
+
+    private RectTransform offlineRT, bossRT, optionRT, exitRT, createRT, enterRT, quickRT;
+    private CanvasGroup offlineCG, bossCG, optionCG, exitCG, createCG, enterCG, quickCG;
+    private Vector2 offlineHome, bossHome, optionHome, exitHome, createHome, enterHome, quickHome;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Register()
@@ -39,27 +51,13 @@ public sealed class MainLobbyMenu : MonoBehaviour
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != "OnlineLobby" || GameObject.Find("MainLobbyMenuRoot") != null) return;
+        if (scene.name != "OnlineLobby") return;
 
         LocalTwoPlayerMode.End();
-        Canvas canvas = FindAnyObjectByType<Canvas>();
-        LobbyGameMatch lobbyController = FindAnyObjectByType<LobbyGameMatch>();
-        if (canvas == null || lobbyController == null)
-        {
-            Debug.LogError("[MainLobbyMenu] OnlineLobby Canvas or LobbyGameMatch was not found.");
-            return;
-        }
-
         DisableLegacyEntryButtons(scene);
-        GameObject root = new GameObject("MainLobbyMenuRoot", typeof(RectTransform), typeof(MainLobbyMenu));
-        root.transform.SetParent(canvas.transform, false);
-        RectTransform rootRect = root.GetComponent<RectTransform>();
-        Stretch(rootRect);
-        rootRect.SetAsLastSibling();
 
-        MainLobbyMenu menu = root.GetComponent<MainLobbyMenu>();
-        menu.lobby = lobbyController;
-        menu.Build();
+        if (GameObject.Find("MainLobbyMenuRoot") == null)
+            Debug.LogError("[MainLobbyMenu] MainLobbyMenuRoot was not found in the OnlineLobby scene.");
     }
 
     private static void DisableLegacyEntryButtons(Scene scene)
@@ -82,6 +80,7 @@ public sealed class MainLobbyMenu : MonoBehaviour
     {
         Instance = this;
         ResolveSceneReferences();
+        EnsureTransitionCache();
     }
 
     private void ResolveSceneReferences()
@@ -99,8 +98,6 @@ public sealed class MainLobbyMenu : MonoBehaviour
 
         if (mainPanel == null)
             mainPanel = FindDescendant("MainModePanel", "MainMenuPanel");
-        if (onlinePanel == null)
-            onlinePanel = FindDescendant("OnlineModePanel", "OnlineModeBlocker");
         if (statusText == null)
         {
             GameObject statusObject = FindDescendant("Status");
@@ -116,10 +113,26 @@ public sealed class MainLobbyMenu : MonoBehaviour
             Button[] recoveredButtons = new Button[sceneButtonNames.Length];
             for (int i = 0; i < sceneButtonNames.Length; i++)
             {
-                GameObject buttonObject = FindDescendant(sceneButtonNames[i], "MenuButton_" + i);
+                GameObject buttonObject = FindDescendant(sceneButtonNames[i]);
                 if (buttonObject != null) recoveredButtons[i] = buttonObject.GetComponent<Button>();
             }
             if (!HasMissingButton(recoveredButtons)) mainButtons = recoveredButtons;
+        }
+
+        if (onlineCreateRoomButton == null)
+        {
+            GameObject go = FindDescendant("CreateRoomButton");
+            if (go != null) onlineCreateRoomButton = go.GetComponent<Button>();
+        }
+        if (onlineEnterRoomButton == null)
+        {
+            GameObject go = FindDescendant("EnterRoomButton");
+            if (go != null) onlineEnterRoomButton = go.GetComponent<Button>();
+        }
+        if (onlineQuickMatchButton == null)
+        {
+            GameObject go = FindDescendant("QuickMatchButton");
+            if (go != null) onlineQuickMatchButton = go.GetComponent<Button>();
         }
     }
 
@@ -142,14 +155,170 @@ public sealed class MainLobbyMenu : MonoBehaviour
         return false;
     }
 
+    private void EnsureTransitionCache()
+    {
+        if (transitionCached) return;
+        if (mainButtons == null || mainButtons.Length != 5) return;
+        if (onlineCreateRoomButton == null || onlineEnterRoomButton == null || onlineQuickMatchButton == null) return;
+
+        offlineRT = (RectTransform)mainButtons[1].transform;
+        bossRT = (RectTransform)mainButtons[2].transform;
+        optionRT = (RectTransform)mainButtons[3].transform;
+        exitRT = (RectTransform)mainButtons[4].transform;
+        createRT = (RectTransform)onlineCreateRoomButton.transform;
+        enterRT = (RectTransform)onlineEnterRoomButton.transform;
+        quickRT = (RectTransform)onlineQuickMatchButton.transform;
+
+        offlineCG = GetOrAddCanvasGroup(mainButtons[1].gameObject);
+        bossCG = GetOrAddCanvasGroup(mainButtons[2].gameObject);
+        optionCG = GetOrAddCanvasGroup(mainButtons[3].gameObject);
+        exitCG = GetOrAddCanvasGroup(mainButtons[4].gameObject);
+        createCG = GetOrAddCanvasGroup(onlineCreateRoomButton.gameObject);
+        enterCG = GetOrAddCanvasGroup(onlineEnterRoomButton.gameObject);
+        quickCG = GetOrAddCanvasGroup(onlineQuickMatchButton.gameObject);
+
+        offlineHome = offlineRT.anchoredPosition;
+        bossHome = bossRT.anchoredPosition;
+        optionHome = optionRT.anchoredPosition;
+        exitHome = exitRT.anchoredPosition;
+
+        Vector2 rightAnchor = (optionHome + exitHome) * 0.5f;
+        createHome = rightAnchor + Vector2.up * RightColumnSpacing;
+        enterHome = rightAnchor;
+        quickHome = rightAnchor + Vector2.down * RightColumnSpacing;
+
+        transitionCached = true;
+        SnapTransitionState(false);
+    }
+
+    private static CanvasGroup GetOrAddCanvasGroup(GameObject go)
+    {
+        CanvasGroup group = go.GetComponent<CanvasGroup>();
+        if (group == null) group = go.AddComponent<CanvasGroup>();
+        return group;
+    }
+
+    private static void SetInteractable(CanvasGroup group, bool value)
+    {
+        group.interactable = value;
+        group.blocksRaycasts = value;
+    }
+
+    private void SnapTransitionState(bool entering)
+    {
+        offlineRT.anchoredPosition = entering ? offlineHome + Vector2.left * SlideDistance : offlineHome;
+        bossRT.anchoredPosition = entering ? bossHome + Vector2.left * SlideDistance : bossHome;
+        optionRT.anchoredPosition = entering ? optionHome + Vector2.right * SlideDistance : optionHome;
+        exitRT.anchoredPosition = entering ? exitHome + Vector2.right * SlideDistance : exitHome;
+        createRT.anchoredPosition = entering ? createHome : createHome + Vector2.right * SlideDistance;
+        quickRT.anchoredPosition = entering ? quickHome : quickHome + Vector2.right * SlideDistance;
+        enterRT.anchoredPosition = entering ? enterHome : enterHome + Vector2.right * SlideDistance;
+
+        offlineCG.alpha = bossCG.alpha = optionCG.alpha = exitCG.alpha = entering ? 0f : 1f;
+        createCG.alpha = quickCG.alpha = enterCG.alpha = entering ? 1f : 0f;
+
+        SetInteractable(offlineCG, !entering);
+        SetInteractable(bossCG, !entering);
+        SetInteractable(optionCG, !entering);
+        SetInteractable(exitCG, !entering);
+        SetInteractable(createCG, entering);
+        SetInteractable(quickCG, entering);
+        SetInteractable(enterCG, entering);
+
+        if (mainButtons != null && mainButtons.Length > 0 && mainButtons[0] != null)
+        {
+            ColorBlock colors = mainButtons[0].colors;
+            colors.normalColor = entering ? OnlineActiveColor : Color.white;
+            colors.selectedColor = colors.normalColor;
+            mainButtons[0].colors = colors;
+        }
+
+        onlineModeActive = entering;
+    }
+
+    private IEnumerator AnimateOnlineTransition(bool entering)
+    {
+        SetInteractable(offlineCG, false);
+        SetInteractable(bossCG, false);
+        SetInteractable(optionCG, false);
+        SetInteractable(exitCG, false);
+        SetInteractable(createCG, false);
+        SetInteractable(quickCG, false);
+        SetInteractable(enterCG, false);
+
+        Vector2 offlineFrom = offlineRT.anchoredPosition;
+        Vector2 bossFrom = bossRT.anchoredPosition;
+        Vector2 optionFrom = optionRT.anchoredPosition;
+        Vector2 exitFrom = exitRT.anchoredPosition;
+        Vector2 createFrom = createRT.anchoredPosition;
+        Vector2 quickFrom = quickRT.anchoredPosition;
+        Vector2 enterFrom = enterRT.anchoredPosition;
+
+        Vector2 offlineTo = entering ? offlineHome + Vector2.left * SlideDistance : offlineHome;
+        Vector2 bossTo = entering ? bossHome + Vector2.left * SlideDistance : bossHome;
+        Vector2 optionTo = entering ? optionHome + Vector2.right * SlideDistance : optionHome;
+        Vector2 exitTo = entering ? exitHome + Vector2.right * SlideDistance : exitHome;
+        Vector2 createTo = entering ? createHome : createHome + Vector2.right * SlideDistance;
+        Vector2 quickTo = entering ? quickHome : quickHome + Vector2.right * SlideDistance;
+        Vector2 enterTo = entering ? enterHome : enterHome + Vector2.right * SlideDistance;
+
+        float offlineAFrom = offlineCG.alpha, bossAFrom = bossCG.alpha, optionAFrom = optionCG.alpha, exitAFrom = exitCG.alpha;
+        float createAFrom = createCG.alpha, quickAFrom = quickCG.alpha, enterAFrom = enterCG.alpha;
+
+        float offlineATo = entering ? 0f : 1f, bossATo = entering ? 0f : 1f, optionATo = entering ? 0f : 1f, exitATo = entering ? 0f : 1f;
+        float createATo = entering ? 1f : 0f, quickATo = entering ? 1f : 0f, enterATo = entering ? 1f : 0f;
+
+        Color onlineColorFrom = mainButtons[0].colors.normalColor;
+        Color onlineColorTo = entering ? OnlineActiveColor : Color.white;
+
+        float t = 0f;
+        while (t < SlideDuration)
+        {
+            t += Time.unscaledDeltaTime;
+            float e = EaseInOutCubic(Mathf.Clamp01(t / SlideDuration));
+
+            offlineRT.anchoredPosition = Vector2.LerpUnclamped(offlineFrom, offlineTo, e);
+            bossRT.anchoredPosition = Vector2.LerpUnclamped(bossFrom, bossTo, e);
+            optionRT.anchoredPosition = Vector2.LerpUnclamped(optionFrom, optionTo, e);
+            exitRT.anchoredPosition = Vector2.LerpUnclamped(exitFrom, exitTo, e);
+            createRT.anchoredPosition = Vector2.LerpUnclamped(createFrom, createTo, e);
+            quickRT.anchoredPosition = Vector2.LerpUnclamped(quickFrom, quickTo, e);
+            enterRT.anchoredPosition = Vector2.LerpUnclamped(enterFrom, enterTo, e);
+
+            offlineCG.alpha = Mathf.Lerp(offlineAFrom, offlineATo, e);
+            bossCG.alpha = Mathf.Lerp(bossAFrom, bossATo, e);
+            optionCG.alpha = Mathf.Lerp(optionAFrom, optionATo, e);
+            exitCG.alpha = Mathf.Lerp(exitAFrom, exitATo, e);
+            createCG.alpha = Mathf.Lerp(createAFrom, createATo, e);
+            quickCG.alpha = Mathf.Lerp(quickAFrom, quickATo, e);
+            enterCG.alpha = Mathf.Lerp(enterAFrom, enterATo, e);
+
+            ColorBlock colors = mainButtons[0].colors;
+            colors.normalColor = Color.Lerp(onlineColorFrom, onlineColorTo, e);
+            colors.selectedColor = colors.normalColor;
+            mainButtons[0].colors = colors;
+
+            yield return null;
+        }
+
+        SnapTransitionState(entering);
+        transitionRoutine = null;
+    }
+
+    private static float EaseInOutCubic(float x)
+    {
+        return x < 0.5f ? 4f * x * x * x : 1f - Mathf.Pow(-2f * x + 2f, 3f) / 2f;
+    }
+
     private bool EnsureMenuUi()
     {
         ResolveSceneReferences();
-        if (mainPanel != null && onlinePanel != null && statusText != null) return true;
+        EnsureTransitionCache();
+        if (mainPanel != null && statusText != null && transitionCached) return true;
 
         Debug.LogError(
             $"[MainLobbyMenu] Menu references are missing. mainPanel={mainPanel != null}, " +
-            $"onlinePanel={onlinePanel != null}, statusText={statusText != null}", this);
+            $"statusText={statusText != null}, transitionCached={transitionCached}", this);
         return false;
     }
 
@@ -168,92 +337,13 @@ public sealed class MainLobbyMenu : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
-    private void Build()
-    {
-        TextMeshProUGUI reference = FindAnyObjectByType<TextMeshProUGUI>();
-        if (reference != null) font = reference.font;
-
-        BuildMainPanel();
-        BuildOnlinePanel();
-        onlinePanel.SetActive(false);
-    }
-
-    private void BuildMainPanel()
-    {
-        mainPanel = CreatePanel("MainModePanel", transform, PanelColor);
-        RectTransform panelRect = mainPanel.GetComponent<RectTransform>();
-        panelRect.anchorMin = new Vector2(0.68f, 0.5f);
-        panelRect.anchorMax = new Vector2(0.68f, 0.5f);
-        panelRect.pivot = new Vector2(0.5f, 0.5f);
-        panelRect.anchoredPosition = new Vector2(0f, -8f);
-        panelRect.sizeDelta = new Vector2(510f, 670f);
-
-        TextMeshProUGUI title = CreateLabel("Title", mainPanel.transform, "SELECT MODE", 46f, AccentColor);
-        SetRect(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(470f, 70f));
-
-        string[] labels = { "ONLINE 2P", "OFFLINE 2P", "BOSS MODE", "OPTIONS", "EXIT" };
-        mainButtons = new Button[labels.Length];
-        for (int i = 0; i < labels.Length; i++)
-        {
-            Button button = CreateButton("MenuButton_" + i, mainPanel.transform, labels[i]);
-            SetRect(button.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0f, -160f - i * 88f), new Vector2(410f, 68f));
-            mainButtons[i] = button;
-        }
-
-        mainButtons[0].onClick.AddListener(OpenOnlinePanel);
-        mainButtons[1].onClick.AddListener(StartLocalMode);
-        mainButtons[2].onClick.AddListener(ShowBossComingSoon);
-        mainButtons[3].onClick.AddListener(OpenOptions);
-        mainButtons[4].onClick.AddListener(QuitGame);
-
-        statusText = CreateLabel("Status", mainPanel.transform, string.Empty, 24f, new Color(0.75f, 0.9f, 1f));
-        SetRect(statusText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 42f), new Vector2(450f, 48f));
-    }
-
-    private void BuildOnlinePanel()
-    {
-        onlinePanel = CreatePanel("OnlineModeBlocker", transform, new Color(0.015f, 0.008f, 0.025f, 0.76f));
-        Stretch(onlinePanel.GetComponent<RectTransform>());
-        onlinePanel.GetComponent<Image>().raycastTarget = true;
-
-        GameObject card = CreatePanel("OnlineModeCard", onlinePanel.transform, new Color(0.095f, 0.055f, 0.16f, 0.99f));
-        RectTransform cardRect = card.GetComponent<RectTransform>();
-        cardRect.anchorMin = cardRect.anchorMax = new Vector2(0.5f, 0.5f);
-        cardRect.pivot = new Vector2(0.5f, 0.5f);
-        cardRect.sizeDelta = new Vector2(640f, 540f);
-
-        TextMeshProUGUI title = CreateLabel("Title", card.transform, "ONLINE MULTIPLAYER", 42f, AccentColor);
-        SetRect(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -66f), new Vector2(560f, 70f));
-
-        Button create = CreateButton("OnlineCreateRoom", card.transform, "CREATE ROOM");
-        Button enter = CreateButton("OnlineEnterRoom", card.transform, "ENTER ROOM");
-        Button quick = CreateButton("OnlineQuickMatch", card.transform, "QUICK MATCH");
-        Button cancel = CreateButton("OnlineCancel", card.transform, "CANCEL");
-        SetRect(create.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0f, -172f), new Vector2(450f, 72f));
-        SetRect(enter.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0f, -260f), new Vector2(450f, 72f));
-        SetRect(quick.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0f, -348f), new Vector2(450f, 72f));
-        SetRect(cancel.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0f, -446f), new Vector2(230f, 58f));
-
-        create.onClick.AddListener(CreateOnlineRoom);
-        enter.onClick.AddListener(EnterOnlineRoom);
-        quick.onClick.AddListener(StartQuickMatch);
-        cancel.onClick.AddListener(CloseOnlinePanel);
-    }
-
     public void OpenOnlinePanel()
     {
         if (!EnsureMenuUi()) return;
         statusText.text = string.Empty;
-        mainPanel.SetActive(false);
-        onlinePanel.SetActive(true);
-        onlinePanel.transform.SetAsLastSibling();
-    }
-
-    public void CloseOnlinePanel()
-    {
-        if (!EnsureMenuUi()) return;
-        onlinePanel.SetActive(false);
-        mainPanel.SetActive(true);
+        if (transitionRoutine != null) StopCoroutine(transitionRoutine);
+        transitionRoutine = StartCoroutine(AnimateOnlineTransition(!onlineModeActive));
+        onlineModeActive = !onlineModeActive;
     }
 
     public void CreateOnlineRoom()
@@ -276,7 +366,7 @@ public sealed class MainLobbyMenu : MonoBehaviour
 
     private void OpenLegacyFlow(UnityEngine.Events.UnityAction action)
     {
-        onlinePanel.SetActive(false);
+        if (transitionRoutine != null) { StopCoroutine(transitionRoutine); transitionRoutine = null; }
         mainPanel.SetActive(false);
         action?.Invoke();
     }
@@ -307,8 +397,9 @@ public sealed class MainLobbyMenu : MonoBehaviour
     public void ReturnToMainMenu()
     {
         if (!EnsureMenuUi()) return;
-        onlinePanel.SetActive(false);
+        if (transitionRoutine != null) { StopCoroutine(transitionRoutine); transitionRoutine = null; }
         mainPanel.SetActive(true);
+        SnapTransitionState(false);
         statusText.text = string.Empty;
         SetMainButtonsInteractable(true);
         isStartingLocal = false;
@@ -361,69 +452,5 @@ public sealed class MainLobbyMenu : MonoBehaviour
         if (mainButtons == null) return;
         foreach (Button button in mainButtons)
             if (button != null) button.interactable = interactable;
-    }
-
-    private GameObject CreatePanel(string objectName, Transform parent, Color color)
-    {
-        GameObject panel = new GameObject(objectName, typeof(RectTransform), typeof(Image));
-        panel.transform.SetParent(parent, false);
-        Image image = panel.GetComponent<Image>();
-        image.color = color;
-        return panel;
-    }
-
-    private Button CreateButton(string objectName, Transform parent, string label)
-    {
-        GameObject buttonObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Button));
-        buttonObject.transform.SetParent(parent, false);
-        Image image = buttonObject.GetComponent<Image>();
-        image.color = Color.white;
-
-        Button button = buttonObject.GetComponent<Button>();
-        ColorBlock colors = button.colors;
-        colors.normalColor = ButtonColor;
-        colors.highlightedColor = ButtonHoverColor;
-        colors.pressedColor = new Color(0.15f, 0.07f, 0.24f, 1f);
-        colors.selectedColor = colors.highlightedColor;
-        colors.disabledColor = new Color(0.42f, 0.42f, 0.48f, 0.65f);
-        colors.colorMultiplier = 1f;
-        colors.fadeDuration = 0.1f;
-        button.colors = colors;
-
-        TextMeshProUGUI text = CreateLabel("Label", buttonObject.transform, label, 29f, Color.white);
-        Stretch(text.rectTransform);
-        return button;
-    }
-
-    private TextMeshProUGUI CreateLabel(string objectName, Transform parent, string content, float size, Color color)
-    {
-        GameObject label = new GameObject(objectName, typeof(RectTransform), typeof(TextMeshProUGUI));
-        label.transform.SetParent(parent, false);
-        TextMeshProUGUI text = label.GetComponent<TextMeshProUGUI>();
-        if (font != null) text.font = font;
-        text.text = content;
-        text.fontSize = size;
-        text.fontStyle = FontStyles.Bold;
-        text.alignment = TextAlignmentOptions.Center;
-        text.color = color;
-        text.raycastTarget = false;
-        return text;
-    }
-
-    private static void SetRect(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)
-    {
-        rect.anchorMin = anchor;
-        rect.anchorMax = anchor;
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-    }
-
-    private static void Stretch(RectTransform rect)
-    {
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
     }
 }
