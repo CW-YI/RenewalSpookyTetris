@@ -1,14 +1,11 @@
 using System.Collections;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 
 public class Ghost : MonoBehaviour
 {
     private PvPLineController pvpLineController;
-    private TextMeshProUGUI passiveText;
 
     /// <summary>
     /// 플레이어 1이 상대방에게 보낼 예정인 줄 수
@@ -26,9 +23,14 @@ public class Ghost : MonoBehaviour
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
     private bool initialized;
+    private CharacterSkillPresentation Presentation => CharacterSkillPresentation.GetOrCreate(gameCharacter);
+    private GhostSkillVFX skillVfx;
 
     private void Awake()
     {
+        skillVfx = GetComponent<GhostSkillVFX>();
+        if (skillVfx == null) skillVfx = gameObject.AddComponent<GhostSkillVFX>();
+
         gameCharacter.player2_currentSkillGauge = 0f;
         gameCharacter.player1_currentSkillGauge = 0f;
 
@@ -229,7 +231,6 @@ public class Ghost : MonoBehaviour
                         // 원본은 RpcTarget.AllBuffered(늦게 합류하는 클라이언트에게도 재전송)였으나,
                         // 이 게임은 라운드 중 재접속/늦은 합류를 지원하지 않으므로 일반 All 브로드캐스트로 단순화함
                         Session?.RPC_Ghost_UseSkillOnPlayer2(pvpLineController.rowsToAddPlayer1);
-                        animator_p1.SetTrigger("Attack");
                     }
                 }
             }
@@ -249,7 +250,6 @@ public class Ghost : MonoBehaviour
                     {
                         Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
                         Session?.RPC_Ghost_UseSkillOnPlayer1(pvpLineController.rowsToAddPlayer2);
-                        animator_p2.SetTrigger("Attack");
                     }
                 }
             }
@@ -268,13 +268,11 @@ public class Ghost : MonoBehaviour
         {
             Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
             Session?.RPC_Ghost_UseSkillOnPlayer2(pending);
-            animator_p1.SetTrigger("Attack");
         }
         else
         {
             Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
             Session?.RPC_Ghost_UseSkillOnPlayer1(pending);
-            animator_p2.SetTrigger("Attack");
         }
     }
 
@@ -295,6 +293,7 @@ public class Ghost : MonoBehaviour
 
     void HandleAddRowToPlayer1()
     {
+        Presentation?.PlayGhostPassive(2, 1, animator_p2);
         pvpLineController.rowsToAddPlayer1 += 1;
         player1NumberOfRows = 0;
         player2NumberOfRows = 0;
@@ -302,6 +301,7 @@ public class Ghost : MonoBehaviour
     }
     void HandleUseSkillOnPlayer2(int rows)
     {
+        skillVfx?.PlayActive(1, rows, animator_p1, pvpLineController.P1_trash_gauge, pvpLineController.P2_trash_gauge);
         pvpLineController.rowsToAddPlayer1 = Mathf.Max(0, pvpLineController.rowsToAddPlayer1 - rows);
         pvpLineController.rowsToAddPlayer2 += rows;
         gameCharacter.ConsumeSkillGauge(1);
@@ -329,6 +329,7 @@ public class Ghost : MonoBehaviour
     }
     void HandleAddRowToPlayer2()
     {
+        Presentation?.PlayGhostPassive(1, 2, animator_p1);
         pvpLineController.rowsToAddPlayer2 += 1;
         player1NumberOfRows = 0;
         player2NumberOfRows = 0;
@@ -337,6 +338,7 @@ public class Ghost : MonoBehaviour
 
     void HandleUseSkillOnPlayer1(int rows)
     {
+        skillVfx?.PlayActive(2, rows, animator_p2, pvpLineController.P2_trash_gauge, pvpLineController.P1_trash_gauge);
         pvpLineController.rowsToAddPlayer2 = Mathf.Max(0, pvpLineController.rowsToAddPlayer2 - rows);
         pvpLineController.rowsToAddPlayer1 += rows;
         gameCharacter.ConsumeSkillGauge(2);

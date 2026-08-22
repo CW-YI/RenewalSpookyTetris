@@ -1,14 +1,9 @@
 using System.Collections;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 
 public class Witch : MonoBehaviour
 {
-    private int player1_defense_gauge = 0;
-    private int player2_defense_gauge = 0;
-    private int max_defense_gauge = 5;
-
     public PvPLineController pvpLineController;
     public StartGameMatch startGameMatch;
     public GameCharacter gameCharacter;
@@ -16,12 +11,6 @@ public class Witch : MonoBehaviour
     public GameObject garbageBlockPrefab;
     public Animator animator_p1;
     public Animator animator_p2;
-
-    public GameObject p1_defense_UI;
-    public TextMeshProUGUI p1_defense_text;
-
-    public GameObject p2_defense_UI;
-    public TextMeshProUGUI p2_defense_text;
 
     bool hasInit = false;
     bool player1PassiveArmed;
@@ -31,12 +20,14 @@ public class Witch : MonoBehaviour
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
+    private WitchSkillVFX skillVfx;
 
     private void Awake()
     {
-        Player1_TetrisBlock.OnSendGarbageLinesToOpponent += P1_CheckGarbageLine;
-        Player2_TetrisBlock.OnSendGarbageLinesToOpponent += P2_CheckGarbageLine;
+        skillVfx = GetComponent<WitchSkillVFX>();
+        if (skillVfx == null) skillVfx = gameObject.AddComponent<WitchSkillVFX>();
     }
+
     void Start()
     {
 
@@ -64,8 +55,7 @@ public class Witch : MonoBehaviour
         session.OnWitchSetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
         session.OnWitchPlayer1InputOnGrid += HandlePlayer1InputOnGrid;
         session.OnWitchPlayer2InputOnGrid += HandlePlayer2InputOnGrid;
-        session.OnWitchP1CheckGarbageLine += HandleP1CheckGarbageLine;
-        session.OnWitchP2CheckGarbageLine += HandleP2CheckGarbageLine;
+        session.OnWitchActiveSweep += HandleActiveSweep;
     }
 
     private void UnsubscribeSession()
@@ -75,15 +65,8 @@ public class Witch : MonoBehaviour
         subscribedSession.OnWitchSetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
         subscribedSession.OnWitchPlayer1InputOnGrid -= HandlePlayer1InputOnGrid;
         subscribedSession.OnWitchPlayer2InputOnGrid -= HandlePlayer2InputOnGrid;
-        subscribedSession.OnWitchP1CheckGarbageLine -= HandleP1CheckGarbageLine;
-        subscribedSession.OnWitchP2CheckGarbageLine -= HandleP2CheckGarbageLine;
+        subscribedSession.OnWitchActiveSweep -= HandleActiveSweep;
         subscribedSession = null;
-    }
-
-    private void OnDestroy()
-    {
-        Player1_TetrisBlock.OnSendGarbageLinesToOpponent -= P1_CheckGarbageLine;
-        Player2_TetrisBlock.OnSendGarbageLinesToOpponent -= P2_CheckGarbageLine;
     }
 
     // Update is called once per frame
@@ -137,13 +120,11 @@ public class Witch : MonoBehaviour
         {
             if (LocalTwoPlayerMode.IsCharacter(1, "Witch"))
             {
-                player1_defense_gauge = 0;
                 Player1_BlockGrid();
                 Session?.RPC_Witch_SetBoolAsTrueP1();
             }
             if (LocalTwoPlayerMode.IsCharacter(2, "Witch"))
             {
-                player2_defense_gauge = 0;
                 Player2_BlockGrid();
                 Session?.RPC_Witch_SetBoolAsTrueP2();
             }
@@ -157,7 +138,6 @@ public class Witch : MonoBehaviour
         }
         if (OnlineManager.Instance.IsMasterClient)
         {
-            player1_defense_gauge = 0;
             Player1_BlockGrid();
             gameCharacter.player1_maxSkillGauge = 2.0f;
 
@@ -166,7 +146,6 @@ public class Witch : MonoBehaviour
         }
         else if (!OnlineManager.Instance.IsMasterClient)
         {
-            player2_defense_gauge = 0;
             Player2_BlockGrid();
             gameCharacter.player2_maxSkillGauge = 2.0f;
 
@@ -185,13 +164,11 @@ public class Witch : MonoBehaviour
 
     void HandleSetBoolAsTrueP1()
     {
-        p1_defense_UI.SetActive(true);
         gameCharacter.ConfigureSkill(1, 2f, 2);
         player1PassiveArmed = true;
     }
     void HandleSetBoolAsTrueP2()
     {
-        p2_defense_UI.SetActive(true);
         gameCharacter.ConfigureSkill(2, 2f, 2);
         player2PassiveArmed = true;
     }
@@ -199,12 +176,9 @@ public class Witch : MonoBehaviour
     void Player1_BlockGrid()
     {
         int emptyXAxis = Random.Range(Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.width + 1);
-        float randomChance;
         for (int y = Player1_TetrisBlock.bottomHeight; y < Player1_TetrisBlock.bottomHeight + 10; ++y)
         {
-            randomChance = Random.Range(0f, 1f);
-
-            if (randomChance > 0.7f) emptyXAxis = Random.Range(Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.width);
+            emptyXAxis = NextDifferentColumn(Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.width, emptyXAxis);
 
             for (int x = Player1_TetrisBlock.leftMostXAxis; x < Player1_TetrisBlock.width + 1; ++x)
             {
@@ -219,17 +193,23 @@ public class Witch : MonoBehaviour
     void Player2_BlockGrid()
     {
         int emptyXAxis = Random.Range(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width);
-        float randomChance;
 
         for (int y = Player2_TetrisBlock.bottomHeight; y < Player2_TetrisBlock.bottomHeight + 10; ++y)
         {
-            randomChance = Random.Range(0f, 1f);
-            if (randomChance > 0.7f) emptyXAxis = Random.Range(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width);
+            emptyXAxis = NextDifferentColumn(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width, emptyXAxis);
 
             for (int x = Player2_TetrisBlock.leftMostXAxis; x < Player2_TetrisBlock.width + 1; ++x)
                 if (x != emptyXAxis && OnlineManager.Instance != null && OnlineManager.Instance.IsConnected)
                     Session?.RPC_Witch_Player2InputOnGrid(x, y);
         }
+    }
+
+    // 인접한 두 줄이 같은 열에 빈 칸을 두지 않도록 보장 — 세로 한 줄로 여러 줄을 한 번에 뚫는 것을 방지
+    private static int NextDifferentColumn(int left, int right, int previous)
+    {
+        int next = Random.Range(left, right + 1);
+        if (next == previous) next = next == right ? left : next + 1;
+        return next;
     }
     void HandlePlayer1InputOnGrid(int x, int y)
     {
@@ -274,31 +254,12 @@ public class Witch : MonoBehaviour
 
     #region active
 
-    void P1_CheckGarbageLine(int rows, string player)
+    private void HandleActiveSweep(int player, int blockedRows)
     {
-        if (OnlineManager.Instance == null || (!LocalTwoPlayerMode.IsActive && !OnlineManager.Instance.IsMasterClient) || !LocalTwoPlayerMode.IsCharacter(1, "Witch")) return;
-        Session?.RPC_Witch_P1CheckGarbageLine(rows);
-    }
-    void HandleP1CheckGarbageLine(int rows)
-    {
-        if (!gameCharacter.player1_skill_2) return;
-        if (player1_defense_gauge + rows < max_defense_gauge) player1_defense_gauge += rows;
-        else player1_defense_gauge = max_defense_gauge;
-
-        p1_defense_text.text = player1_defense_gauge.ToString();
-    }
-    void P2_CheckGarbageLine(int rows, string player)
-    {
-        if (OnlineManager.Instance == null || (!LocalTwoPlayerMode.IsActive && OnlineManager.Instance.IsMasterClient) || !LocalTwoPlayerMode.IsCharacter(2, "Witch")) return;
-        Session?.RPC_Witch_P2CheckGarbageLine(rows);
-    }
-    void HandleP2CheckGarbageLine(int rows)
-    {
-        if (!gameCharacter.player2_skill_2) return;
-        if (player2_defense_gauge + rows < max_defense_gauge) player2_defense_gauge += rows;
-        else player2_defense_gauge = max_defense_gauge;
-
-        p2_defense_text.text = player2_defense_gauge.ToString();
+        Animator animator = player == 1 ? animator_p1 : animator_p2;
+        UnityEngine.UI.Slider trashGauge = player == 1 ? pvpLineController.P1_trash_gauge : pvpLineController.P2_trash_gauge;
+        float startingGaugeValue = pvpLineController.TrashGaugeValueForRows(blockedRows);
+        skillVfx?.PlayActive(player, blockedRows, animator, trashGauge, startingGaugeValue);
     }
 
     void UseActive(int requestedPlayer = 0)
@@ -312,28 +273,25 @@ public class Witch : MonoBehaviour
 
         if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 1 : OnlineManager.Instance.IsMasterClient) && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
-            animator_p1.SetTrigger("Attack");
-            if (player1_defense_gauge == 0) return;
+            if (pvpLineController.rowsToAddPlayer1 <= 0) return;
 
-            int blocked = Mathf.Min(pvpLineController.rowsToAddPlayer1, player1_defense_gauge);
+            int blocked = pvpLineController.rowsToAddPlayer1;
+            if (Session != null) Session.RPC_Witch_ActiveSweep(1, blocked);
+            else HandleActiveSweep(1, blocked);
             pvpLineController.rowsToAddPlayer1 -= blocked;
             Session?.RPC_P1UpdateTrashGauge(pvpLineController.rowsToAddPlayer1);
-            Session?.RPC_Witch_P1CheckGarbageLine(-blocked);
             gameCharacter.ConsumeSkillGauge(1);
             Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
         }
         else if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 2 : !OnlineManager.Instance.IsMasterClient) && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
         {
-            animator_p2.SetTrigger("Attack");
-            if (player2_defense_gauge == 0) return;
+            if (pvpLineController.rowsToAddPlayer2 <= 0) return;
 
-            int blocked = Mathf.Min(pvpLineController.rowsToAddPlayer2, player2_defense_gauge);
+            int blocked = pvpLineController.rowsToAddPlayer2;
+            if (Session != null) Session.RPC_Witch_ActiveSweep(2, blocked);
+            else HandleActiveSweep(2, blocked);
             pvpLineController.rowsToAddPlayer2 -= blocked;
             Session?.RPC_P2UpdateTrashGauge(pvpLineController.rowsToAddPlayer2);
-            Session?.RPC_Witch_P2CheckGarbageLine(-blocked);
-
-            // 원본 코드 그대로 보존: !IsMasterClient 분기에서도 player1_currentSkillGauge를 0으로 만드는
-            // 원본의 동작(아마도 원본의 오타/버그로 보임)을 그대로 유지했습니다.
             gameCharacter.ConsumeSkillGauge(2);
             Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
         }

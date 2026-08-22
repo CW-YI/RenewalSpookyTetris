@@ -65,7 +65,7 @@ public class Player2_TetrisBlock : TetrisBlock
     public delegate void SendGarbageLinesToOpponent(int rows, string player);
     public static event SendGarbageLinesToOpponent OnSendGarbageLinesToOpponent;
 
-    public delegate void SpecialColorLineCleared();
+    public delegate void SpecialColorLineCleared(int row);
     public static event SpecialColorLineCleared OnSpecialColorLineCleared;
 
     public delegate void P2_GameOver();
@@ -140,7 +140,12 @@ public class Player2_TetrisBlock : TetrisBlock
 
     void MoveTetrominoes_Player2()
     {
-        if (Input.GetKey(PlayerLeftKey)) // 왼쪽 이동
+        // 캐릭터 스킬 솔로 테스트(2인 로컬 모드가 아닌 IsLocalTestMode)에서는 Player2가
+        // Player1과 동일한 방향키를 공유하게 되므로, 이 경우엔 입력을 무시하고 중력만 적용해
+        // 상대 그리드가 저절로 떨어지도록 합니다. (온라인 실제 매치나 2인 로컬 모드는 그대로 동작)
+        bool allowManualInput = !OnlineManager.IsLocalTestMode || LocalTwoPlayerMode.IsActive;
+
+        if (allowManualInput && Input.GetKey(PlayerLeftKey)) // 왼쪽 이동
         {
             if (firstInput == true)
             {
@@ -162,7 +167,7 @@ public class Player2_TetrisBlock : TetrisBlock
             isLastMoveRotation = false;
             previousRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
         }
-        else if (Input.GetKey(PlayerRightKey)) //오른쪽 이동
+        else if (allowManualInput && Input.GetKey(PlayerRightKey)) //오른쪽 이동
         {
             if (firstInput == true)
             {
@@ -183,7 +188,7 @@ public class Player2_TetrisBlock : TetrisBlock
             isLastMoveRotation = false;
             previousRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
         }
-        if (Input.GetKeyDown(PlayerRotateKey)) //회전
+        if (allowManualInput && Input.GetKeyDown(PlayerRotateKey)) //회전
         {
             placementDelay_timer = 0;
             isValidPlacement = false;
@@ -225,13 +230,13 @@ public class Player2_TetrisBlock : TetrisBlock
             else previousRotation = currentRotation;
             isLastMoveRotation = isValidPlacement;
         }
-        else if (Input.GetKeyUp(PlayerLeftKey) || Input.GetKeyUp(PlayerRightKey))
+        else if (allowManualInput && (Input.GetKeyUp(PlayerLeftKey) || Input.GetKeyUp(PlayerRightKey)))
         {
             inputTimer = 0;
             firstInput = true;
         }
 
-        if (Time.time - previousTime > (Input.GetKey(PlayerSoftDropKey) ? fallTime / 10 : fallTime)) //빠르게 떨어짐
+        if (Time.time - previousTime > ((allowManualInput && Input.GetKey(PlayerSoftDropKey)) ? fallTime / 10 : fallTime)) //빠르게 떨어짐
         {
             transform.position += new Vector3(0, -1, 0);
             if (!ValidMove(gameObject))
@@ -253,7 +258,7 @@ public class Player2_TetrisBlock : TetrisBlock
             previousTime = Time.time;
             isLastMoveRotation = false;
         }
-        if (Time.time - previousTime > (Input.GetKeyDown(PlayerHardDropKey) ? fallTime / 10 : fallTime))
+        if (Time.time - previousTime > ((allowManualInput && Input.GetKeyDown(PlayerHardDropKey)) ? fallTime / 10 : fallTime))
         {
             while (ValidMove(gameObject))
             {
@@ -284,12 +289,15 @@ public class Player2_TetrisBlock : TetrisBlock
         if (GroundCheck()) placementDelay_timer += Time.deltaTime;
     }
 
-    public void DeleteBlock()
+    // spawnNext=false로 호출하면 다음 조각을 그리드에 바로 스폰하지 않는다. 인형사 액티브처럼
+    // 연출이 진행되는 동안 새 조각이 끼어들지 않아야 하는 경우, 호출부에서 연출이 끝난 뒤
+    // 직접 spawner.NewTetromino()를 호출해야 한다.
+    public void DeleteBlock(bool checkForLines = true, bool spawnNext = true)
     {
-        CheckForLines();
+        if (checkForLines) CheckForLines();
         Destroy(ghostPiece);
         this.enabled = false;
-        FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino();
+        if (spawnNext) FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino();
         tetrominoSpawner.usedHold = false;
         rowsDeleted = 0;
     }
@@ -420,7 +428,44 @@ public class Player2_TetrisBlock : TetrisBlock
             OnSendGarbageLinesToOpponent?.Invoke(rowsDeleted, "Player2");
         }
     }
-    bool HasLine(int i)
+
+    // 인형사 액티브로 채운 줄도 일반 줄삭제와 동일하게 왼쪽->오른쪽으로 사라지는 연출을 타도록
+    // 즉시 파괴 대신 AnimateLineClearCell을 셀 단위로 순서대로 재생하는 코루틴으로 처리한다.
+    public static IEnumerator ResolvePuppeteerCompletedLinesAnimated()
+    {
+        rowsDeleted = 0;
+        for (int row = bottomHeight; row < height;)
+        {
+            if (!HasLine(row))
+            {
+                row++;
+                continue;
+            }
+
+            if (!OnlineManager.IsLocalTestMode)
+                OnlineManager.Instance?.Session?.RPC_TetrominoLineDeleted(2, row);
+            if (HasAllTetrominoColors(row)) OnSpecialColorLineCleared?.Invoke(row);
+            OnDeleteLineFunctionCalled?.Invoke();
+            numberOfLinesDeleted += 1;
+
+            for (int x = leftMostXAxis; x <= width; x++)
+            {
+                Transform block = grid_2[x, row];
+                if (block == null) continue;
+                yield return AnimateLineClearCell(block);
+                if (grid_2[x, row] == block) grid_2[x, row] = null;
+                Destroy(block.gameObject);
+            }
+
+            CollapseRowsAbove(row);
+            rowsDeleted++;
+        }
+
+        UpdateCombo(rowsDeleted);
+        if (rowsDeleted > 0) OnSendGarbageLinesToOpponent?.Invoke(rowsDeleted, "Player2");
+    }
+
+    static bool HasLine(int i)
     {
         for (int j = leftMostXAxis; j <= width; ++j)
         {
@@ -430,7 +475,7 @@ public class Player2_TetrisBlock : TetrisBlock
         return true;
     }
 
-    bool HasGarbageLine(int i)
+    static bool HasGarbageLine(int i)
     {
         for (int j = leftMostXAxis; j <= width; ++j)
         {
@@ -443,7 +488,7 @@ public class Player2_TetrisBlock : TetrisBlock
     IEnumerator DeleteLine(int i)
     {
         if (!OnlineManager.IsLocalTestMode) OnlineManager.Instance?.Session?.RPC_TetrominoLineDeleted(2, i);
-        if (HasAllTetrominoColors(i)) OnSpecialColorLineCleared?.Invoke();
+        if (HasAllTetrominoColors(i)) OnSpecialColorLineCleared?.Invoke(i);
         OnDeleteLineFunctionCalled?.Invoke();
         numberOfLinesDeleted += 1;
 
@@ -459,7 +504,7 @@ public class Player2_TetrisBlock : TetrisBlock
         CollapseRowsAbove(i);
     }
 
-    private bool HasAllTetrominoColors(int row)
+    private static bool HasAllTetrominoColors(int row)
     {
         HashSet<string> colors = new HashSet<string>();
         string[] tags = { "L", "J", "Z", "S", "T", "O", "I" };
@@ -472,7 +517,7 @@ public class Player2_TetrisBlock : TetrisBlock
         return colors.Count == tags.Length;
     }
 
-    private void CollapseRowsAbove(int i)
+    private static void CollapseRowsAbove(int i)
     {
         for (int y = i; y < height; ++y)
         {
@@ -488,7 +533,7 @@ public class Player2_TetrisBlock : TetrisBlock
         }
     }
 
-    void UpdateCombo(int rows)
+    static void UpdateCombo(int rows)
     {
         if (rows > 0 && rows < 4)
         {

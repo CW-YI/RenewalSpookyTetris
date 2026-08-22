@@ -40,6 +40,7 @@ public class SessionSync : NetworkBehaviour
     public event Action<int, int, float, float, float> OnTetrominoMoved;
     public event Action<int, int, int, int, int> OnTetrominoLockedCell;
     public event Action<int, int> OnTetrominoLineDeleted;
+    public event Action<int, int> OnTetrominoLineDeletedImmediate;
     public event Action<int, int> OnGarbageRowAdded;
     public event Action<int> OnP1UpdateTrashGauge;
     public event Action<int> OnP2UpdateTrashGauge;
@@ -56,6 +57,7 @@ public class SessionSync : NetworkBehaviour
     public void RPC_TetrominoMoved(int player, int index, float x, float y, float rotation) => OnTetrominoMoved?.Invoke(player, index, x, y, rotation);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_TetrominoLockedCell(int player, int index, int cell, int x, int y) => OnTetrominoLockedCell?.Invoke(player, index, cell, x, y);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_TetrominoLineDeleted(int player, int row) => OnTetrominoLineDeleted?.Invoke(player, row);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_TetrominoLineDeletedImmediate(int player, int row) => OnTetrominoLineDeletedImmediate?.Invoke(player, row);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_GarbageRowAdded(int player, int emptyX) => OnGarbageRowAdded?.Invoke(player, emptyX);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_P1UpdateTrashGauge(int rows) => OnP1UpdateTrashGauge?.Invoke(rows);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_P2UpdateTrashGauge(int rows) => OnP2UpdateTrashGauge?.Invoke(rows);
@@ -95,25 +97,42 @@ public class SessionSync : NetworkBehaviour
     public event Action OnMummySetBoolAsTrueP2;
     public event Action<int> OnMummyBlockGrid;
     public event Action<int> OnMummyActiveAbilityRequested;
-    public event Action<int, int> OnMummyShowWarning;
-    public event Action<int, int> OnMummyCreateBlocks;
-    public event Action<int, int> OnMummyDestroyBlocks;
+    public event Action<int, int> OnMummyCaptureBlock;
+    public event Action<int, int, int, int, int, int, int, int, int> OnMummyDecorateInstalled;
+    public event Action<int, int, int, int, int, int, int, int, int> OnMummyActiveWarning;
+    public event Action<int, int, int, int, int, int, int, int, int> OnMummyActiveExpired;
 
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_SetBoolAsTrueP1() => OnMummySetBoolAsTrueP1?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_SetBoolAsTrueP2() => OnMummySetBoolAsTrueP2?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_BlockGrid(int player) => OnMummyBlockGrid?.Invoke(player);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_ActiveAbilityRequested(int player) => OnMummyActiveAbilityRequested?.Invoke(player);
-    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_ShowWarning(int leftMostX, int highestY) => OnMummyShowWarning?.Invoke(leftMostX, highestY);
-    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_CreateBlocks(int leftMostX, int highestY) => OnMummyCreateBlocks?.Invoke(leftMostX, highestY);
-    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_DestroyBlocks(int leftMostX, int highestY) => OnMummyDestroyBlocks?.Invoke(leftMostX, highestY);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_CaptureBlock(int attacker, int target) => OnMummyCaptureBlock?.Invoke(attacker, target);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_DecorateInstalled(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3) => OnMummyDecorateInstalled?.Invoke(target, x0, y0, x1, y1, x2, y2, x3, y3);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_ActiveWarning(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3) => OnMummyActiveWarning?.Invoke(target, x0, y0, x1, y1, x2, y2, x3, y3);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Mummy_ActiveExpired(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3) => OnMummyActiveExpired?.Invoke(target, x0, y0, x1, y1, x2, y2, x3, y3);
     #endregion
 
     #region 캐릭터: Puppeteer
+    public delegate void PuppeteerActiveVisualHandler(
+        int player,
+        float sx0, float sy0, float sx1, float sy1, float sx2, float sy2, float sx3, float sy3,
+        int dx0, int dy0, int dx1, int dy1, int dx2, int dy2, int dx3, int dy3);
+
     public event Action OnPuppeteerSetBoolAsTrueP1;
     public event Action OnPuppeteerSetBoolAsTrueP2;
+    public event PuppeteerActiveVisualHandler OnPuppeteerActiveVisual;
 
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Puppeteer_SetBoolAsTrueP1() => OnPuppeteerSetBoolAsTrueP1?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Puppeteer_SetBoolAsTrueP2() => OnPuppeteerSetBoolAsTrueP2?.Invoke();
+    // 실제 그리드 재배치/줄삭제는 기존 RPC_TetrominoLockedCell/RPC_TetrominoLineDeleted로 이미
+    // 양쪽에 동기화된다. 이 RPC는 그 결과에 맞춰 상대방 화면에서도 마리오네트 막대/붉은 실 연출을
+    // 재생하기 위한 것으로, 소스(4개)와 목적지(4개) 좌표만 담아 순수하게 시각 연출만 트리거한다.
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Puppeteer_ActiveVisual(
+        int player,
+        float sx0, float sy0, float sx1, float sy1, float sx2, float sy2, float sx3, float sy3,
+        int dx0, int dy0, int dx1, int dy1, int dx2, int dy2, int dx3, int dy3)
+        => OnPuppeteerActiveVisual?.Invoke(player, sx0, sy0, sx1, sy1, sx2, sy2, sx3, sy3, dx0, dy0, dx1, dy1, dx2, dy2, dx3, dy3);
     #endregion
 
     #region 캐릭터: Witch
@@ -121,15 +140,13 @@ public class SessionSync : NetworkBehaviour
     public event Action OnWitchSetBoolAsTrueP2;
     public event Action<int, int> OnWitchPlayer1InputOnGrid;
     public event Action<int, int> OnWitchPlayer2InputOnGrid;
-    public event Action<int> OnWitchP1CheckGarbageLine;
-    public event Action<int> OnWitchP2CheckGarbageLine;
+    public event Action<int, int> OnWitchActiveSweep;
 
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_SetBoolAsTrueP1() => OnWitchSetBoolAsTrueP1?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_SetBoolAsTrueP2() => OnWitchSetBoolAsTrueP2?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_Player1InputOnGrid(int x, int y) => OnWitchPlayer1InputOnGrid?.Invoke(x, y);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_Player2InputOnGrid(int x, int y) => OnWitchPlayer2InputOnGrid?.Invoke(x, y);
-    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_P1CheckGarbageLine(int rows) => OnWitchP1CheckGarbageLine?.Invoke(rows);
-    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_P2CheckGarbageLine(int rows) => OnWitchP2CheckGarbageLine?.Invoke(rows);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_ActiveSweep(int player, int blockedRows) => OnWitchActiveSweep?.Invoke(player, blockedRows);
     #endregion
 
     #region 캐릭터 선택 (SelectCharacter)

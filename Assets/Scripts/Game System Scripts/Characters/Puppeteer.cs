@@ -16,6 +16,13 @@ public class Puppeteer : MonoBehaviour
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
     private bool initialized;
+    private PuppeteerSkillVFX skillVfx;
+
+    private void Awake()
+    {
+        skillVfx = GetComponent<PuppeteerSkillVFX>();
+        if (skillVfx == null) skillVfx = gameObject.AddComponent<PuppeteerSkillVFX>();
+    }
 
     void Start()
     {
@@ -49,6 +56,7 @@ public class Puppeteer : MonoBehaviour
         subscribedSession = session;
         session.OnPuppeteerSetBoolAsTrueP1 += HandleSetBoolAsTrueP1;
         session.OnPuppeteerSetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
+        session.OnPuppeteerActiveVisual += HandlePuppeteerActiveVisual;
     }
 
     private void UnsubscribeSession()
@@ -56,6 +64,7 @@ public class Puppeteer : MonoBehaviour
         if (subscribedSession == null) return;
         subscribedSession.OnPuppeteerSetBoolAsTrueP1 -= HandleSetBoolAsTrueP1;
         subscribedSession.OnPuppeteerSetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
+        subscribedSession.OnPuppeteerActiveVisual -= HandlePuppeteerActiveVisual;
         subscribedSession = null;
     }
 
@@ -125,13 +134,14 @@ public class Puppeteer : MonoBehaviour
         }
         else if (OnlineManager.LocalSelectedCharacterName != "Puppeteer") return;
 
-        // 참고: 원본 코드에도 이 스킬은 네트워크 RPC 없이 로컬에서만 grid 배열을 재배치합니다.
-        // (상대방 화면에는 반영되지 않는 원본의 동작을 그대로 유지했습니다.)
+        // 그리드 재배치 자체는 실제 조각 데이터를 쥐고 있는 이 클라이언트에서만 계산할 수 있어 로컬에서
+        // 진행하지만, 결과는 NotifyLocked(-> RPC_TetrominoLockedCell)로, 연출은 RPC_Puppeteer_ActiveVisual로
+        // 각각 상대에게 브로드캐스트되어 상대 화면에도 동일하게 반영/재생된다.
         if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 1 : OnlineManager.Instance.IsMasterClient) && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
-            animator_p1.SetTrigger("Attack");
             int count = 0;
-            Player1_TetrisBlock tetrisBlock = FindAnyObjectByType<Player1_TetrisBlock>();
+            Player1_TetrominoSpawner spawner = FindAnyObjectByType<Player1_TetrominoSpawner>();
+            Player1_TetrisBlock tetrisBlock = spawner != null ? spawner.CurrentActiveBlock : null;
             if (tetrisBlock == null || tetrisBlock.transform.childCount < 4) return;
             if (!HasFourEmptyCells(Player1_TetrisBlock.grid_1, Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.width, Player1_TetrisBlock.bottomHeight, Player1_TetrisBlock.height)) return;
 
@@ -141,6 +151,10 @@ public class Puppeteer : MonoBehaviour
             block3 = tetrisBlock.gameObject.transform.GetChild(2);
             block4 = tetrisBlock.gameObject.transform.GetChild(3);
 
+            Transform[] blocks = { block1, block2, block3, block4 };
+            Vector3[] sourcePositions = { block1.position, block2.position, block3.position, block4.position };
+            Vector3[] destinationPositions = new Vector3[4];
+
             tetrisBlock.gameObject.transform.DetachChildren();
 
             for (int y = Player1_TetrisBlock.bottomHeight; y < Player1_TetrisBlock.height; ++y)
@@ -148,28 +162,47 @@ public class Puppeteer : MonoBehaviour
                     if (Player1_TetrisBlock.grid_1[x, y] == null)
                         switch (count)
                         {
-                            case 0: block1.transform.position = new Vector3(x, y, 0); Player1_TetrisBlock.grid_1[x, y] = block1; count++; break;
-                            case 1: block2.transform.position = new Vector3(x, y, 0); Player1_TetrisBlock.grid_1[x, y] = block2; count++; break;
-                            case 2: block3.transform.position = new Vector3(x, y, 0); Player1_TetrisBlock.grid_1[x, y] = block3; count++; break;
-                            case 3: block4.transform.position = new Vector3(x, y, 0); Player1_TetrisBlock.grid_1[x, y] = block4; count++; break;
+                            case 0: destinationPositions[0] = new Vector3(x, y, 0); block1.transform.position = destinationPositions[0]; Player1_TetrisBlock.grid_1[x, y] = block1; count++; break;
+                            case 1: destinationPositions[1] = new Vector3(x, y, 0); block2.transform.position = destinationPositions[1]; Player1_TetrisBlock.grid_1[x, y] = block2; count++; break;
+                            case 2: destinationPositions[2] = new Vector3(x, y, 0); block3.transform.position = destinationPositions[2]; Player1_TetrisBlock.grid_1[x, y] = block3; count++; break;
+                            case 3: destinationPositions[3] = new Vector3(x, y, 0); block4.transform.position = destinationPositions[3]; Player1_TetrisBlock.grid_1[x, y] = block4; count++; break;
                         }
 
             if (count == 4)
             {
-                FindAnyObjectByType<Player1_TetrominoSpawner>()?.NotifyLocked(
+                animator_p1.SetTrigger("Attack");
+                System.Func<IEnumerator> clearCompletedLines = Player1_TetrisBlock.ResolvePuppeteerCompletedLinesAnimated;
+                // 스킬 연출이 끝나기 전에 다음 조각이 그리드에 미리 떨어지면 안 되므로, 연출이 진행
+                // 중일 때는 DeleteBlock에서 바로 스폰하지 않고 연출이 완전히 끝난 뒤에 스폰한다.
+                if (skillVfx != null) skillVfx.PlayActive(1, animator_p1, blocks, sourcePositions, destinationPositions, clearCompletedLines, () => spawner.NewTetromino());
+                else { StartCoroutine(clearCompletedLines()); spawner.NewTetromino(); }
+                // 그리드 재배치/줄삭제 자체는 NotifyLocked -> RPC_TetrominoLockedCell / RPC_TetrominoLineDeleted로
+                // 이미 상대에게 동기화되지만, 실/마리오네트 막대 연출은 이 클라이언트에서만 재생되고 있었다.
+                // 상대 화면에서도 같은 연출을 볼 수 있도록 소스/목적지 좌표를 브로드캐스트한다.
+                Session?.RPC_Puppeteer_ActiveVisual(
+                    1,
+                    sourcePositions[0].x, sourcePositions[0].y,
+                    sourcePositions[1].x, sourcePositions[1].y,
+                    sourcePositions[2].x, sourcePositions[2].y,
+                    sourcePositions[3].x, sourcePositions[3].y,
+                    Mathf.RoundToInt(destinationPositions[0].x), Mathf.RoundToInt(destinationPositions[0].y),
+                    Mathf.RoundToInt(destinationPositions[1].x), Mathf.RoundToInt(destinationPositions[1].y),
+                    Mathf.RoundToInt(destinationPositions[2].x), Mathf.RoundToInt(destinationPositions[2].y),
+                    Mathf.RoundToInt(destinationPositions[3].x), Mathf.RoundToInt(destinationPositions[3].y));
+                spawner.NotifyLocked(
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
                 gameCharacter.ConsumeSkillGauge(1);
                 Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
-                tetrisBlock.DeleteBlock();
+                tetrisBlock.DeleteBlock(false, false);
                 Destroy(tetrisBlock.gameObject);
             }
         }
         else if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 2 : !OnlineManager.Instance.IsMasterClient) && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
         {
-            animator_p2.SetTrigger("Attack");
             int count = 0;
-            Player2_TetrisBlock tetrisBlock = FindAnyObjectByType<Player2_TetrisBlock>();
+            Player2_TetrominoSpawner spawner = FindAnyObjectByType<Player2_TetrominoSpawner>();
+            Player2_TetrisBlock tetrisBlock = spawner != null ? spawner.CurrentActiveBlock : null;
             if (tetrisBlock == null || tetrisBlock.transform.childCount < 4) return;
             if (!HasFourEmptyCells(Player2_TetrisBlock.grid_2, Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width, Player2_TetrisBlock.bottomHeight, Player2_TetrisBlock.height)) return;
             Transform block1, block2, block3, block4;
@@ -178,6 +211,10 @@ public class Puppeteer : MonoBehaviour
             block3 = tetrisBlock.gameObject.transform.GetChild(2);
             block4 = tetrisBlock.gameObject.transform.GetChild(3);
 
+            Transform[] blocks = { block1, block2, block3, block4 };
+            Vector3[] sourcePositions = { block1.position, block2.position, block3.position, block4.position };
+            Vector3[] destinationPositions = new Vector3[4];
+
             tetrisBlock.gameObject.transform.DetachChildren();
 
             for (int y = Player2_TetrisBlock.bottomHeight; y < Player2_TetrisBlock.height; ++y)
@@ -185,25 +222,75 @@ public class Puppeteer : MonoBehaviour
                     if (Player2_TetrisBlock.grid_2[x, y] == null)
                         switch (count)
                         {
-                            case 0: block1.transform.position = new Vector3(x, y, 0); Player2_TetrisBlock.grid_2[x, y] = block1; count++; break;
-                            case 1: block2.transform.position = new Vector3(x, y, 0); Player2_TetrisBlock.grid_2[x, y] = block2; count++; break;
-                            case 2: block3.transform.position = new Vector3(x, y, 0); Player2_TetrisBlock.grid_2[x, y] = block3; count++; break;
-                            case 3: block4.transform.position = new Vector3(x, y, 0); Player2_TetrisBlock.grid_2[x, y] = block4; count++; break;
+                            case 0: destinationPositions[0] = new Vector3(x, y, 0); block1.transform.position = destinationPositions[0]; Player2_TetrisBlock.grid_2[x, y] = block1; count++; break;
+                            case 1: destinationPositions[1] = new Vector3(x, y, 0); block2.transform.position = destinationPositions[1]; Player2_TetrisBlock.grid_2[x, y] = block2; count++; break;
+                            case 2: destinationPositions[2] = new Vector3(x, y, 0); block3.transform.position = destinationPositions[2]; Player2_TetrisBlock.grid_2[x, y] = block3; count++; break;
+                            case 3: destinationPositions[3] = new Vector3(x, y, 0); block4.transform.position = destinationPositions[3]; Player2_TetrisBlock.grid_2[x, y] = block4; count++; break;
                         }
 
             if (count == 4)
             {
-                FindAnyObjectByType<Player2_TetrominoSpawner>()?.NotifyLocked(
+                animator_p2.SetTrigger("Attack");
+                System.Func<IEnumerator> clearCompletedLines = Player2_TetrisBlock.ResolvePuppeteerCompletedLinesAnimated;
+                // 스킬 연출이 끝나기 전에 다음 조각이 그리드에 미리 떨어지면 안 되므로, 연출이 진행
+                // 중일 때는 DeleteBlock에서 바로 스폰하지 않고 연출이 완전히 끝난 뒤에 스폰한다.
+                if (skillVfx != null) skillVfx.PlayActive(2, animator_p2, blocks, sourcePositions, destinationPositions, clearCompletedLines, () => spawner.NewTetromino());
+                else { StartCoroutine(clearCompletedLines()); spawner.NewTetromino(); }
+                // 그리드 재배치/줄삭제 자체는 NotifyLocked -> RPC_TetrominoLockedCell / RPC_TetrominoLineDeleted로
+                // 이미 상대에게 동기화되지만, 실/마리오네트 막대 연출은 이 클라이언트에서만 재생되고 있었다.
+                // 상대 화면에서도 같은 연출을 볼 수 있도록 소스/목적지 좌표를 브로드캐스트한다.
+                Session?.RPC_Puppeteer_ActiveVisual(
+                    2,
+                    sourcePositions[0].x, sourcePositions[0].y,
+                    sourcePositions[1].x, sourcePositions[1].y,
+                    sourcePositions[2].x, sourcePositions[2].y,
+                    sourcePositions[3].x, sourcePositions[3].y,
+                    Mathf.RoundToInt(destinationPositions[0].x), Mathf.RoundToInt(destinationPositions[0].y),
+                    Mathf.RoundToInt(destinationPositions[1].x), Mathf.RoundToInt(destinationPositions[1].y),
+                    Mathf.RoundToInt(destinationPositions[2].x), Mathf.RoundToInt(destinationPositions[2].y),
+                    Mathf.RoundToInt(destinationPositions[3].x), Mathf.RoundToInt(destinationPositions[3].y));
+                spawner.NotifyLocked(
                     new[] { Mathf.RoundToInt(block1.position.x), Mathf.RoundToInt(block2.position.x), Mathf.RoundToInt(block3.position.x), Mathf.RoundToInt(block4.position.x) },
                     new[] { Mathf.RoundToInt(block1.position.y), Mathf.RoundToInt(block2.position.y), Mathf.RoundToInt(block3.position.y), Mathf.RoundToInt(block4.position.y) });
                 gameCharacter.ConsumeSkillGauge(2);
                 Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
-                tetrisBlock.DeleteBlock();
+                tetrisBlock.DeleteBlock(false, false);
                 Destroy(tetrisBlock.gameObject);
             }
         }
     }
     #endregion
+
+    // 실제로 조각을 쥐고 있던 클라이언트(방금 UseActive에서 이미 실물 블록으로 연출을 재생한 쪽)는
+    // 다시 재생할 필요가 없으므로 건너뛰고, 그 결과를 구경하는 반대쪽 클라이언트에서만 고스트 전용으로
+    // 같은 연출을 재생한다. 반대쪽엔 실제 블록 Transform이 없으므로(그리드 반영은 RPC_TetrominoLockedCell로
+    // 뒤이어 별도 처리됨), 이동 중인 조각의 원격 미러(RemoteMirrorTransform)에서 스프라이트만 빌려 온다.
+    void HandlePuppeteerActiveVisual(
+        int player,
+        float sx0, float sy0, float sx1, float sy1, float sx2, float sy2, float sx3, float sy3,
+        int dx0, int dy0, int dx1, int dy1, int dx2, int dy2, int dx3, int dy3)
+    {
+        if (OnlineManager.Instance == null || LocalTwoPlayerMode.IsActive || OnlineManager.IsLocalTestMode) return;
+
+        bool isOwner = player == 1 ? OnlineManager.Instance.IsMasterClient : !OnlineManager.Instance.IsMasterClient;
+        if (isOwner) return;
+
+        Animator animator = player == 1 ? animator_p1 : animator_p2;
+        if (animator != null) animator.SetTrigger("Attack");
+
+        Transform mirror = player == 1
+            ? FindAnyObjectByType<Player1_TetrominoSpawner>()?.RemoteMirrorTransform
+            : FindAnyObjectByType<Player2_TetrominoSpawner>()?.RemoteMirrorTransform;
+
+        Transform[] blocks = new Transform[4];
+        if (mirror != null)
+            for (int i = 0; i < 4 && i < mirror.childCount; i++) blocks[i] = mirror.GetChild(i);
+
+        Vector3[] sourcePositions = { new Vector3(sx0, sy0, 0f), new Vector3(sx1, sy1, 0f), new Vector3(sx2, sy2, 0f), new Vector3(sx3, sy3, 0f) };
+        Vector3[] destinationPositions = { new Vector3(dx0, dy0, 0f), new Vector3(dx1, dy1, 0f), new Vector3(dx2, dy2, 0f), new Vector3(dx3, dy3, 0f) };
+
+        skillVfx?.PlayActive(player, animator, blocks, sourcePositions, destinationPositions);
+    }
 
     private bool HasFourEmptyCells(Transform[,] grid, int left, int right, int bottom, int top)
     {
@@ -217,16 +304,22 @@ public class Puppeteer : MonoBehaviour
 
     #region passive
 
-    void P1_CheckPassive()
+    void P1_CheckPassive(int row)
     {
         if (OnlineManager.Instance != null && (LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient) && LocalTwoPlayerMode.IsCharacter(1, "Puppeteer"))
+        {
+            skillVfx?.PlayPassive(1, row, animator_p1);
             Session?.RPC_GarbageLinePlusFromPlayer1(1);
+        }
     }
 
-    void P2_CheckPassive()
+    void P2_CheckPassive(int row)
     {
         if (OnlineManager.Instance != null && (LocalTwoPlayerMode.IsActive || !OnlineManager.Instance.IsMasterClient) && LocalTwoPlayerMode.IsCharacter(2, "Puppeteer"))
+        {
+            skillVfx?.PlayPassive(2, row, animator_p2);
             Session?.RPC_GarbageLinePlusFromPlayer2(1);
+        }
     }
     #endregion
 }

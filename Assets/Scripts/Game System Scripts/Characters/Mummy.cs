@@ -8,7 +8,6 @@ public class Mummy : MonoBehaviour
     public static Mummy Instance { get; private set; }
 
     public GameObject unremoveable_Block;
-    public GameObject warning_Block;
 
     public GameCharacter gameCharacter;
     public StartGameMatch startGameMatch;
@@ -25,9 +24,18 @@ public class Mummy : MonoBehaviour
     int P2_original_bottom = 3;
     bool hasInitialized;
     private readonly List<GameObject> spawnedSkillBlocks = new List<GameObject>();
+    private MummySkillVFX skillVfx;
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
+    private CharacterSkillPresentation Presentation => CharacterSkillPresentation.GetOrCreate(gameCharacter);
+
+    private void Awake()
+    {
+        Instance = this;
+        skillVfx = GetComponent<MummySkillVFX>();
+        if (skillVfx == null) skillVfx = gameObject.AddComponent<MummySkillVFX>();
+    }
 
     private void Start()
     {
@@ -49,6 +57,7 @@ public class Mummy : MonoBehaviour
     private void OnDestroy()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        if (Instance == this) Instance = null;
     }
 
     private void OnEnable()
@@ -73,9 +82,10 @@ public class Mummy : MonoBehaviour
         session.OnMummySetBoolAsTrueP2 += HandleSetBoolAsTrueP2;
         session.OnMummyBlockGrid += HandleBlockGrid;
         session.OnMummyActiveAbilityRequested += HandleMummyActiveAbilityRequested;
-        session.OnMummyShowWarning += HandleShowWarning;
-        session.OnMummyCreateBlocks += HandleCreateBlocks;
-        session.OnMummyDestroyBlocks += HandleDestroyBlocks;
+        session.OnMummyCaptureBlock += HandleMummyCaptureBlock;
+        session.OnMummyDecorateInstalled += HandleMummyDecorateInstalled;
+        session.OnMummyActiveWarning += HandleMummyActiveWarning;
+        session.OnMummyActiveExpired += HandleMummyActiveExpired;
     }
 
     private void UnsubscribeSession()
@@ -85,9 +95,10 @@ public class Mummy : MonoBehaviour
         subscribedSession.OnMummySetBoolAsTrueP2 -= HandleSetBoolAsTrueP2;
         subscribedSession.OnMummyBlockGrid -= HandleBlockGrid;
         subscribedSession.OnMummyActiveAbilityRequested -= HandleMummyActiveAbilityRequested;
-        subscribedSession.OnMummyShowWarning -= HandleShowWarning;
-        subscribedSession.OnMummyCreateBlocks -= HandleCreateBlocks;
-        subscribedSession.OnMummyDestroyBlocks -= HandleDestroyBlocks;
+        subscribedSession.OnMummyCaptureBlock -= HandleMummyCaptureBlock;
+        subscribedSession.OnMummyDecorateInstalled -= HandleMummyDecorateInstalled;
+        subscribedSession.OnMummyActiveWarning -= HandleMummyActiveWarning;
+        subscribedSession.OnMummyActiveExpired -= HandleMummyActiveExpired;
         subscribedSession = null;
     }
 
@@ -173,6 +184,7 @@ public class Mummy : MonoBehaviour
 
     void HandleBlockGrid(int player)
     {
+        Presentation?.PlayMummyPassive(player, player == 1 ? animator_p1 : animator_p2);
         if (player == 1)
         {
             for (int y = P1_original_bottom; y < Player1_TetrisBlock.height; ++y)
@@ -222,12 +234,10 @@ public class Mummy : MonoBehaviour
             if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(1)) && LocalTwoPlayerMode.IsCharacter(1, "Mummy") && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
             {
                 Session?.RPC_Mummy_ActiveAbilityRequested(1);
-                animator_p1.SetTrigger("Attack");
             }
             if (Input.GetKeyDown(LocalTwoPlayerMode.ActiveSkillKey(2)) && LocalTwoPlayerMode.IsCharacter(2, "Mummy") && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
             {
                 Session?.RPC_Mummy_ActiveAbilityRequested(2);
-                animator_p2.SetTrigger("Attack");
             }
             return;
         }
@@ -239,7 +249,6 @@ public class Mummy : MonoBehaviour
                 if (OnlineManager.LocalSelectedCharacterName == "Mummy")
                 {
                     Session?.RPC_Mummy_ActiveAbilityRequested(1);
-                    animator_p1.SetTrigger("Attack");
                 }
             }
             else if (!OnlineManager.Instance.IsMasterClient && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
@@ -247,7 +256,6 @@ public class Mummy : MonoBehaviour
                 if (OnlineManager.LocalSelectedCharacterName == "Mummy")
                 {
                     Session?.RPC_Mummy_ActiveAbilityRequested(2);
-                    animator_p2.SetTrigger("Attack");
                 }
             }
         }
@@ -260,10 +268,10 @@ public class Mummy : MonoBehaviour
             if (player == 1 && !OnlineManager.Instance.IsMasterClient) return;
             if (player == 2 && OnlineManager.Instance.IsMasterClient) return;
         }
-        StartCoroutine(Mummy_ActiveAbility(player));
+        Mummy_ActiveAbility(player);
     }
 
-    private IEnumerator Mummy_ActiveAbility(int requestedPlayer)
+    private void Mummy_ActiveAbility(int requestedPlayer)
     {
         if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 1 : OnlineManager.Instance.IsMasterClient) && gameCharacter.player1_currentSkillGauge == gameCharacter.player1_maxSkillGauge)
         {
@@ -275,13 +283,7 @@ public class Mummy : MonoBehaviour
                 if (gameCharacter.player1_skill_4) gameCharacter.player1_skillGauge_4.fillAmount = 0;
                 else if (gameCharacter.player1_skill_6) gameCharacter.player1_skillGauge_6.fillAmount = 0;
 
-                Debug.Log("height:" + Player2_TetrisBlock.highestHeight);
-
-                Session?.RPC_Mummy_ShowWarning(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.highestHeight);
-                yield return new WaitForSeconds(2);
-                Session?.RPC_Mummy_CreateBlocks(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.highestHeight);
-                yield return new WaitForSeconds(5);
-                Session?.RPC_Mummy_DestroyBlocks(Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.highestHeight);
+                Session?.RPC_Mummy_CaptureBlock(1, 2);
             }
         }
         else if ((LocalTwoPlayerMode.IsActive ? requestedPlayer == 2 : !OnlineManager.Instance.IsMasterClient) && gameCharacter.player2_currentSkillGauge == gameCharacter.player2_maxSkillGauge)
@@ -295,76 +297,367 @@ public class Mummy : MonoBehaviour
                 if (gameCharacter.player2_skill_4) gameCharacter.player2_skillGauge_4.fillAmount = 0f;
                 else if (gameCharacter.player2_skill_6) gameCharacter.player2_skillGauge_6.fillAmount = 0f;
 
-                Session?.RPC_Mummy_ShowWarning(Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.highestHeight);
-                yield return new WaitForSeconds(2);
-                Session?.RPC_Mummy_CreateBlocks(Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.highestHeight);
-                yield return new WaitForSeconds(5);
-                Session?.RPC_Mummy_DestroyBlocks(Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.highestHeight);
+                Session?.RPC_Mummy_CaptureBlock(2, 1);
             }
         }
     }
 
-    void HandleShowWarning(int leftMostX, int highestY)
+    void HandleMummyCaptureBlock(int attacker, int target)
     {
-        StartCoroutine(ShowWarning(leftMostX, highestY));
+        StartCoroutine(MummyCaptureRoutine(attacker, target));
     }
 
-    IEnumerator ShowWarning(int leftMostX, int highestY)
+    private IEnumerator MummyCaptureRoutine(int attacker, int target)
     {
-        GameObject block1 = Instantiate(warning_Block, new Vector3(leftMostX + 2, highestY + 3, 0), Quaternion.identity);
-        GameObject block2 = Instantiate(warning_Block, new Vector3(leftMostX + 5, highestY + 3, 0), Quaternion.identity);
-        SpriteRenderer r1 = block1.GetComponent<SpriteRenderer>();
-        SpriteRenderer r2 = block2.GetComponent<SpriteRenderer>();
+        // Local test drives both boards in this process. Treating Player2 as a remote
+        // board here makes us look for RemoteMirrorTransform, which is never created
+        // in GameMode.Single, so the skill consumes its gauge and then exits.
+        bool ownTarget = LocalTwoPlayerMode.IsActive
+            || OnlineManager.IsLocalTestMode
+            || (target == 1 ? OnlineManager.Instance.IsMasterClient : !OnlineManager.Instance.IsMasterClient);
+        Animator attackerAnimator = attacker == 1 ? animator_p1 : animator_p2;
 
+        Transform pieceRoot = null;
+        Player1_TetrominoSpawner spawner1 = null;
+        Player1_TetrisBlock lockedBlock1 = null;
+        Player2_TetrominoSpawner spawner2 = null;
+        Player2_TetrisBlock lockedBlock2 = null;
 
-        for (int i = 0; i < 10; ++i)
+        // A piece can be disabled for one frame while it locks and the next one is
+        // promoted from the preview queue. Give that hand-off a short grace period
+        // instead of silently losing an already-paid skill activation.
+        const float acquireTimeout = 0.5f;
+        float acquireElapsed = 0f;
+        while (pieceRoot == null && acquireElapsed < acquireTimeout)
         {
-            r1.color = Color.red; r2.color = Color.red;
-            yield return new WaitForSeconds(0.2f);
+            if (target == 1)
+            {
+                if (spawner1 == null) spawner1 = FindAnyObjectByType<Player1_TetrominoSpawner>();
+                if (spawner1 != null)
+                {
+                    if (ownTarget)
+                    {
+                        lockedBlock1 = spawner1.CurrentActiveBlock;
+                        pieceRoot = lockedBlock1 != null ? lockedBlock1.transform : null;
+                    }
+                    else pieceRoot = spawner1.RemoteMirrorTransform;
+                }
+            }
+            else
+            {
+                if (spawner2 == null) spawner2 = FindAnyObjectByType<Player2_TetrominoSpawner>();
+                if (spawner2 != null)
+                {
+                    if (ownTarget)
+                    {
+                        lockedBlock2 = spawner2.CurrentActiveBlock;
+                        pieceRoot = lockedBlock2 != null ? lockedBlock2.transform : null;
+                    }
+                    else pieceRoot = spawner2.RemoteMirrorTransform;
+                }
+            }
 
-            r1.color = Color.grey; r2.color = Color.grey;
-            yield return new WaitForSeconds(0.2f);
+            if (pieceRoot != null) break;
+            acquireElapsed += Time.deltaTime;
+            yield return null;
         }
 
-        Destroy(block1);
-        Destroy(block2);
+        if (pieceRoot == null)
+        {
+            Debug.LogWarning($"[Mummy] Active skill could not find Player{target}'s active piece.");
+            yield break;
+        }
+
+        // Stop movement only after a valid target has actually been acquired.
+        if (ownTarget)
+        {
+            if (lockedBlock1 != null)
+            {
+                lockedBlock1.enabled = false;
+                lockedBlock1.DestroyGhostPiece();
+            }
+            if (lockedBlock2 != null)
+            {
+                lockedBlock2.enabled = false;
+                lockedBlock2.DestroyGhostPiece();
+            }
+        }
+
+        if (skillVfx != null)
+            yield return skillVfx.PlayComicIntro(target);
+
+        yield return Presentation?.PlayMummyCapture(attacker, target, pieceRoot, attackerAnimator);
+
+        if (skillVfx != null)
+        {
+            yield return skillVfx.PlayEnsnare(
+                target,
+                pieceRoot,
+                Presentation?.PlayMummyCapturePulse(pieceRoot),
+                () => DecorateCapturedPiece(pieceRoot));
+        }
+        else
+        {
+            yield return Presentation?.PlayMummyCapturePulse(pieceRoot);
+            DecorateCapturedPiece(pieceRoot);
+        }
+
+        if (!ownTarget)
+        {
+            Presentation?.PlayMummyLockImpact(target, pieceRoot != null ? pieceRoot.position : Vector3.zero);
+            yield break;
+        }
+
+        yield return new WaitForSeconds(0.1f); // 붕대가 다 감긴 뒤 잠시 정지했다가 옮겨가는 여유
+
+        if (target == 1) yield return LockCapturedPiece_Player1(spawner1, lockedBlock1);
+        else yield return LockCapturedPiece_Player2(spawner2, lockedBlock2);
     }
 
-    void HandleCreateBlocks(int leftMostX, int highestY)
+    private void DecorateCapturedPiece(Transform pieceRoot)
     {
-        int targetY = Mathf.Clamp(highestY + 3, 0, Player1_TetrisBlock.height);
-        GameObject block1 = SpawnMummyBlock(new Vector3(leftMostX + 2, targetY, 0));
-        GameObject block2 = SpawnMummyBlock(new Vector3(leftMostX + 5, targetY, 0));
-
-        if (leftMostX < Player1_TetrisBlock.width)
+        if (pieceRoot == null) return;
+        int cellCount = Mathf.Min(4, pieceRoot.childCount);
+        for (int i = 0; i < cellCount; i++)
         {
-            Player1_TetrisBlock.grid_1[leftMostX + 2, targetY] = block1.transform;
-            Player1_TetrisBlock.grid_1[leftMostX + 5, targetY] = block2.transform;
-        }
-        else if (leftMostX > Player1_TetrisBlock.width)
-        {
-            Player2_TetrisBlock.grid_2[leftMostX + 2, targetY] = block1.transform;
-            Player2_TetrisBlock.grid_2[leftMostX + 5, targetY] = block2.transform;
+            Transform cell = pieceRoot.GetChild(i);
+            if (cell != null) Presentation?.DecorateMummyBlock(cell.gameObject, false);
         }
     }
 
-    void HandleDestroyBlocks(int leftMostX, int highestY)
+    private IEnumerator LockCapturedPiece_Player1(Player1_TetrominoSpawner spawner, Player1_TetrisBlock tetrisBlock)
     {
-        int targetY = Mathf.Clamp(highestY + 3, 0, Player1_TetrisBlock.height);
-        if (leftMostX < Player1_TetrisBlock.width)
+        if (spawner == null || tetrisBlock == null || tetrisBlock.transform.childCount < 4) yield break;
+
+        Transform[] cells = new Transform[4];
+        int[] x = new int[4]; int[] y = new int[4];
+        for (int i = 0; i < 4; i++)
         {
-            if (Player1_TetrisBlock.grid_1[leftMostX + 2, targetY] != null) Destroy(Player1_TetrisBlock.grid_1[leftMostX + 2, targetY].gameObject);
-            if (Player1_TetrisBlock.grid_1[leftMostX + 5, targetY] != null) Destroy(Player1_TetrisBlock.grid_1[leftMostX + 5, targetY].gameObject);
-            Player1_TetrisBlock.grid_1[leftMostX + 2, targetY] = null;
-            Player1_TetrisBlock.grid_1[leftMostX + 5, targetY] = null;
+            cells[i] = tetrisBlock.transform.GetChild(i);
+            x[i] = Mathf.RoundToInt(cells[i].position.x);
+            y[i] = Mathf.RoundToInt(cells[i].position.y);
         }
-        else if (leftMostX > Player1_TetrisBlock.width)
+        int targetBottomY1 = Mathf.Clamp(Player1_TetrisBlock.highestHeight + 3, 0, Player1_TetrisBlock.height);
+        ResolveCapturedTarget(x, y, Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.width, targetBottomY1, Player1_TetrisBlock.height, Player1_TetrisBlock.grid_1);
+
+        tetrisBlock.gameObject.transform.DetachChildren();
+        yield return CarryCellsToTarget(cells, x, y);
+
+        Vector3 lockCenter = Vector3.zero;
+        for (int i = 0; i < 4; i++)
         {
-            if (Player2_TetrisBlock.grid_2[leftMostX + 2, targetY] != null) Destroy(Player2_TetrisBlock.grid_2[leftMostX + 2, targetY].gameObject);
-            if (Player2_TetrisBlock.grid_2[leftMostX + 5, targetY] != null) Destroy(Player2_TetrisBlock.grid_2[leftMostX + 5, targetY].gameObject);
-            Player2_TetrisBlock.grid_2[leftMostX + 2, targetY] = null;
-            Player2_TetrisBlock.grid_2[leftMostX + 5, targetY] = null;
+            Player1_TetrisBlock.grid_1[x[i], y[i]] = cells[i];
+            Presentation?.DecorateMummyBlock(cells[i].gameObject, false);
+            lockCenter += cells[i].position;
         }
+        lockCenter /= 4f;
+        // 갱신 안 하면 다음 캡처가 이 블록들과 겹치는 자리를 목표로 잡을 수 있다
+        // (겹치면 grid 참조가 덮어써져서, 먼저 설치된 블록의 만료 좌표가 나중에 설치된 블록을 지워버림).
+        Player1_TetrisBlock.highestHeight = tetrisBlock.GetHighestY();
+
+        spawner.NotifyLocked(x, y);
+        // 붕대 장식은 이 클라이언트(피해자)에만 반영돼 있으므로, 방금 잠긴 4칸 좌표를 알려서
+        // 상대(공격자)와 구경꾼 클라이언트도 같은 칸을 장식하도록 브로드캐스트한다.
+        Session?.RPC_Mummy_DecorateInstalled(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        tetrisBlock.DeleteBlock(false);
+        Destroy(tetrisBlock.gameObject);
+        Presentation?.PlayMummyLockImpact(1, lockCenter);
+
+        yield return WaitForTurns(1, ExpireTurnCount - 1);
+        if (Session != null) Session.RPC_Mummy_ActiveWarning(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        else HandleMummyActiveWarning(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+
+        yield return WaitForTurns(1, 1);
+        if (Session != null) Session.RPC_Mummy_ActiveExpired(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        else HandleMummyActiveExpired(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+    }
+
+    private IEnumerator LockCapturedPiece_Player2(Player2_TetrominoSpawner spawner, Player2_TetrisBlock tetrisBlock)
+    {
+        if (spawner == null || tetrisBlock == null || tetrisBlock.transform.childCount < 4) yield break;
+
+        Transform[] cells = new Transform[4];
+        int[] x = new int[4]; int[] y = new int[4];
+        for (int i = 0; i < 4; i++)
+        {
+            cells[i] = tetrisBlock.transform.GetChild(i);
+            x[i] = Mathf.RoundToInt(cells[i].position.x);
+            y[i] = Mathf.RoundToInt(cells[i].position.y);
+        }
+        int targetBottomY2 = Mathf.Clamp(Player2_TetrisBlock.highestHeight + 3, 0, Player2_TetrisBlock.height);
+        ResolveCapturedTarget(x, y, Player2_TetrisBlock.leftMostXAxis, Player2_TetrisBlock.width, targetBottomY2, Player2_TetrisBlock.height, Player2_TetrisBlock.grid_2);
+
+        tetrisBlock.gameObject.transform.DetachChildren();
+        yield return CarryCellsToTarget(cells, x, y);
+
+        Vector3 lockCenter = Vector3.zero;
+        for (int i = 0; i < 4; i++)
+        {
+            Player2_TetrisBlock.grid_2[x[i], y[i]] = cells[i];
+            Presentation?.DecorateMummyBlock(cells[i].gameObject, false);
+            lockCenter += cells[i].position;
+        }
+        lockCenter /= 4f;
+        Player2_TetrisBlock.highestHeight = tetrisBlock.GetHighestY();
+
+        spawner.NotifyLocked(x, y);
+        Session?.RPC_Mummy_DecorateInstalled(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        tetrisBlock.DeleteBlock(false);
+        Destroy(tetrisBlock.gameObject);
+        Presentation?.PlayMummyLockImpact(2, lockCenter);
+
+        yield return WaitForTurns(2, ExpireTurnCount - 1);
+        if (Session != null) Session.RPC_Mummy_ActiveWarning(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        else HandleMummyActiveWarning(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+
+        yield return WaitForTurns(2, 1);
+        if (Session != null) Session.RPC_Mummy_ActiveExpired(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+        else HandleMummyActiveExpired(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
+    }
+
+    private const int ExpireTurnCount = 3;
+
+    void HandleMummyActiveWarning(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3)
+    {
+        Transform[,] grid = target == 1 ? Player1_TetrisBlock.grid_1 : Player2_TetrisBlock.grid_2;
+        if (grid == null) return;
+
+        skillVfx?.PlayExpiryWarning(new[]
+        {
+            grid[x0, y0],
+            grid[x1, y1],
+            grid[x2, y2],
+            grid[x3, y3]
+        });
+    }
+
+    void HandleMummyActiveExpired(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3)
+    {
+        Transform[,] grid = target == 1 ? Player1_TetrisBlock.grid_1 : Player2_TetrisBlock.grid_2;
+        RemoveExpiredCell(grid, x0, y0);
+        RemoveExpiredCell(grid, x1, y1);
+        RemoveExpiredCell(grid, x2, y2);
+        RemoveExpiredCell(grid, x3, y3);
+    }
+
+    private static void RemoveExpiredCell(Transform[,] grid, int x, int y)
+    {
+        if (grid == null || grid[x, y] == null) return;
+        Destroy(grid[x, y].gameObject);
+        grid[x, y] = null;
+    }
+
+    void HandleMummyDecorateInstalled(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3)
+    {
+        Transform[,] grid = target == 1 ? Player1_TetrisBlock.grid_1 : Player2_TetrisBlock.grid_2;
+        DecorateInstalledCell(grid, x0, y0);
+        DecorateInstalledCell(grid, x1, y1);
+        DecorateInstalledCell(grid, x2, y2);
+        DecorateInstalledCell(grid, x3, y3);
+    }
+
+    private void DecorateInstalledCell(Transform[,] grid, int x, int y)
+    {
+        if (grid == null || grid[x, y] == null) return;
+        Presentation?.DecorateMummyBlock(grid[x, y].gameObject, false);
+    }
+
+    // 대상 플레이어가 블록을 turns번 더 내려놓을 때까지("N턴") 기다린다.
+    private static IEnumerator WaitForTurns(int player, int turns)
+    {
+        int remaining = turns;
+        void OnLocked() => remaining--;
+
+        if (player == 1) Player1_TetrisBlock.OnAddToGridFunctionCalled += OnLocked;
+        else Player2_TetrisBlock.OnAddToGridFunctionCalled += OnLocked;
+
+        while (remaining > 0) yield return null;
+
+        if (player == 1) Player1_TetrisBlock.OnAddToGridFunctionCalled -= OnLocked;
+        else Player2_TetrisBlock.OnAddToGridFunctionCalled -= OnLocked;
+    }
+
+    // 얼어붙은 자리에서 목표 위치까지 붕대 감긴 조각 전체를 하나의 덩어리로 들어 옮긴다
+    // (기존엔 순간이동하듯 바로 배치돼서 너무 급해 보였음).
+    private static IEnumerator CarryCellsToTarget(Transform[] cells, int[] x, int[] y)
+    {
+        Vector3[] startPositions = new Vector3[4];
+        Vector3[] originalScales = new Vector3[4];
+        Vector3 startCenter = Vector3.zero;
+        Vector3 endCenter = Vector3.zero;
+        for (int i = 0; i < 4; i++)
+        {
+            startPositions[i] = cells[i].position;
+            originalScales[i] = cells[i].localScale;
+            startCenter += startPositions[i];
+            endCenter += new Vector3(x[i], y[i], 0f);
+        }
+        startCenter /= 4f;
+        endCenter /= 4f;
+
+        Vector3 control = (startCenter + endCenter) * 0.5f + Vector3.up * (Mathf.Max(2.5f, (endCenter - startCenter).magnitude * 0.5f));
+
+        float elapsed = 0f;
+        const float carryDuration = 0.4f;
+        while (elapsed < carryDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / carryDuration);
+            float eased = t * t * (3f - 2f * t);
+            float inverse = 1f - eased;
+            Vector3 centerOffset = inverse * inverse * startCenter + 2f * inverse * eased * control + eased * eased * endCenter - startCenter;
+            float wobble = Mathf.Sin(eased * Mathf.PI) * 0.06f;
+            for (int i = 0; i < 4; i++)
+            {
+                if (cells[i] == null) continue;
+                cells[i].position = startPositions[i] + centerOffset;
+                cells[i].localScale = originalScales[i] * (1f + wobble);
+            }
+            yield return null;
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            if (cells[i] == null) continue;
+            cells[i].position = new Vector3(x[i], y[i], 0f);
+            cells[i].localScale = originalScales[i];
+        }
+    }
+
+    private static void ResolveCapturedTarget(int[] x, int[] y, int left, int right, int targetBottomY, int maxY, Transform[,] grid)
+    {
+        int minX = x[0], maxX = x[0], minY = y[0], maxYInShape = y[0];
+        for (int i = 1; i < 4; i++)
+        {
+            if (x[i] < minX) minX = x[i];
+            if (x[i] > maxX) maxX = x[i];
+            if (y[i] < minY) minY = y[i];
+            if (y[i] > maxYInShape) maxYInShape = y[i];
+        }
+
+        int shapeWidth = maxX - minX + 1;
+        int shapeHeight = maxYInShape - minY;
+        int newMinX = Mathf.Clamp(left + ((right - left + 1) - shapeWidth) / 2, left, Mathf.Max(left, right - shapeWidth + 1));
+        int deltaX = newMinX - minX;
+        int deltaY = targetBottomY - minY;
+        int maxDeltaY = maxY - shapeHeight - minY;
+
+        // 이미 설치돼 있는 다른 방해블록과 겹치지 않을 때까지 한 칸씩 위로 올려본다.
+        // (겹치면 grid 참조가 서로 덮어써져서 나중에 한쪽이 만료될 때 다른 쪽까지 같이 지워짐)
+        while (deltaY < maxDeltaY)
+        {
+            bool blocked = false;
+            for (int i = 0; i < 4; i++)
+            {
+                int fx = x[i] + deltaX, fy = y[i] + deltaY;
+                if (grid[fx, fy] != null) { blocked = true; break; }
+            }
+            if (!blocked) break;
+            deltaY++;
+        }
+        deltaY = Mathf.Min(deltaY, maxDeltaY);
+
+        for (int i = 0; i < 4; i++) { x[i] += deltaX; y[i] += deltaY; }
     }
 
     private GameObject SpawnMummyBlock(Vector3 position)

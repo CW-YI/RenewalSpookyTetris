@@ -26,6 +26,7 @@ public sealed class LocalTwoPlayerLobbyButton : MonoBehaviour
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (scene.name != "OnlineLobby") return;
+        if (GameObject.Find("MainLobbyMenuRoot") != null) return;
         LocalTwoPlayerMode.End();
 
         Canvas canvas = FindAnyObjectByType<Canvas>();

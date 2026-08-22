@@ -243,6 +243,7 @@ public class LobbyGameMatch : MonoBehaviour
         WaitingText.SetActive(true);
         MatchText.SetActive(false);
         OptionUI.SetActive(false);
+        MainLobbyMenu.Instance?.ReturnToMainMenu();
     }
 
     private void HandleConnectedToSession()

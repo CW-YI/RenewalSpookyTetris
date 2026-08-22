@@ -69,7 +69,7 @@ public class Player1_TetrisBlock : TetrisBlock
     public delegate void SendGarbageLinesToOpponent(int rows, string allBlock);
     public static event SendGarbageLinesToOpponent OnSendGarbageLinesToOpponent;
 
-    public delegate void SpecialColorLineCleared();
+    public delegate void SpecialColorLineCleared(int row);
     public static event SpecialColorLineCleared OnSpecialColorLineCleared;
 
     public delegate void GarbageLinesCleared(int rows);
@@ -317,12 +317,15 @@ public class Player1_TetrisBlock : TetrisBlock
         if (GroundCheck()) placementDelay_timer += Time.deltaTime;
     }
 
-    public void DeleteBlock()
+    // spawnNext=false로 호출하면 다음 조각을 그리드에 바로 스폰하지 않는다. 인형사 액티브처럼
+    // 연출이 진행되는 동안 새 조각이 끼어들지 않아야 하는 경우, 호출부에서 연출이 끝난 뒤
+    // 직접 spawner.NewTetromino()를 호출해야 한다.
+    public void DeleteBlock(bool checkForLines = true, bool spawnNext = true)
     {
-        CheckForLines();
+        if (checkForLines) CheckForLines();
         Destroy(ghostPiece);
         this.enabled = false;
-        FindAnyObjectByType<Player1_TetrominoSpawner>().NewTetromino();
+        if (spawnNext) FindAnyObjectByType<Player1_TetrominoSpawner>().NewTetromino();
         tetrominoSpawner.usedHold = false;
         rowsDeleted = 0;
     }
@@ -451,7 +454,44 @@ public class Player1_TetrisBlock : TetrisBlock
             OnSendGarbageLinesToOpponent?.Invoke(rowsDeleted, "Player1");
         }
     }
-    bool HasLine(int i)
+
+    // 인형사 액티브로 채운 줄도 일반 줄삭제와 동일하게 왼쪽->오른쪽으로 사라지는 연출을 타도록
+    // 즉시 파괴 대신 AnimateLineClearCell을 셀 단위로 순서대로 재생하는 코루틴으로 처리한다.
+    public static IEnumerator ResolvePuppeteerCompletedLinesAnimated()
+    {
+        rowsDeleted = 0;
+        for (int row = bottomHeight; row < height;)
+        {
+            if (!HasLine(row))
+            {
+                row++;
+                continue;
+            }
+
+            if (!OnlineManager.IsLocalTestMode)
+                OnlineManager.Instance?.Session?.RPC_TetrominoLineDeleted(1, row);
+            if (HasAllTetrominoColors(row)) OnSpecialColorLineCleared?.Invoke(row);
+            OnDeleteLineFunctionCalled?.Invoke();
+            numberOfLinesDeleted += 1;
+
+            for (int x = leftMostXAxis; x <= width; x++)
+            {
+                Transform block = grid_1[x, row];
+                if (block == null) continue;
+                yield return AnimateLineClearCell(block);
+                if (grid_1[x, row] == block) grid_1[x, row] = null;
+                Destroy(block.gameObject);
+            }
+
+            CollapseRowsAbove(row);
+            rowsDeleted++;
+        }
+
+        UpdateCombo(rowsDeleted);
+        if (rowsDeleted > 0) OnSendGarbageLinesToOpponent?.Invoke(rowsDeleted, "Player1");
+    }
+
+    static bool HasLine(int i)
     {
         for (int j = leftMostXAxis; j <= width; ++j)
         {
@@ -461,7 +501,7 @@ public class Player1_TetrisBlock : TetrisBlock
         return true;
     }
 
-    bool HasGarbageLine(int i)
+    static bool HasGarbageLine(int i)
     {
         for (int j = leftMostXAxis; j <= width; ++j)
         {
@@ -474,7 +514,7 @@ public class Player1_TetrisBlock : TetrisBlock
     IEnumerator DeleteLine(int i)
     {
         if (!OnlineManager.IsLocalTestMode) OnlineManager.Instance?.Session?.RPC_TetrominoLineDeleted(1, i);
-        if (HasAllTetrominoColors(i)) OnSpecialColorLineCleared?.Invoke();
+        if (HasAllTetrominoColors(i)) OnSpecialColorLineCleared?.Invoke(i);
         OnDeleteLineFunctionCalled?.Invoke();
         numberOfLinesDeleted += 1;
 
@@ -490,7 +530,7 @@ public class Player1_TetrisBlock : TetrisBlock
         CollapseRowsAbove(i);
     }
 
-    private bool HasAllTetrominoColors(int row)
+    private static bool HasAllTetrominoColors(int row)
     {
         HashSet<string> colors = new HashSet<string>();
         string[] tags = { "L", "J", "Z", "S", "T", "O", "I" };
@@ -503,7 +543,7 @@ public class Player1_TetrisBlock : TetrisBlock
         return colors.Count == tags.Length;
     }
 
-    private void CollapseRowsAbove(int i)
+    private static void CollapseRowsAbove(int i)
     {
         for (int y = i; y < height; ++y)
         {
@@ -519,7 +559,7 @@ public class Player1_TetrisBlock : TetrisBlock
         }
     }
 
-    void UpdateCombo(int rows)
+    static void UpdateCombo(int rows)
     {
         if (rows > 0 && rows < 4)
         {

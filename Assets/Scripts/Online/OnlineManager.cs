@@ -30,6 +30,10 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
 {
+    // 로컬 테스트 시작 시 SelectCharacter 씬을 거치지 않고 바로 이 캐릭터로 스킬을 테스트하기 위한 목록입니다.
+    // StartGameMatch.characterNames와 이름이 정확히 일치해야 합니다.
+    public enum TestCharacter { Witch, Puppeteer, Mummy, Ghost, Random }
+
     public static OnlineManager Instance { get; private set; }
 
     // 캐릭터 선택 씬(SelectCharacter.cs)에서 로컬로 고른 캐릭터 이름을 담아두는 곳입니다.
@@ -40,6 +44,8 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
     [Header("로컬 테스트")]
     [Tooltip("체크한 상태로 씬을 재생하면 매칭 과정 없이 바로 혼자 테스트 세션(GameMode.Single)을 시작합니다.")]
     [SerializeField] private bool autoStartLocalTestOnPlay = false;
+    [Tooltip("로컬 테스트를 시작할 때 캐릭터 선택 씬을 거치지 않고 바로 이 캐릭터로 시작합니다. 내 그리드(Player1)에 이 캐릭터의 스킬이 곧바로 세팅됩니다.")]
+    [SerializeField] private TestCharacter localTestCharacter = TestCharacter.Random;
 
     public static bool IsLocalTestMode { get; private set; }
 
@@ -99,7 +105,8 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
         Debug.Log($"[OnlineManager] Start() 호출됨. autoStartLocalTestOnPlay={autoStartLocalTestOnPlay}, Runner={(Runner == null ? "null" : "있음")}");
         if (autoStartLocalTestOnPlay && (Runner == null || !Runner.IsRunning))
         {
-            Debug.Log("[OnlineManager] StartLocalTestSession() 호출 시작");
+            LocalSelectedCharacterName = localTestCharacter.ToString();
+            Debug.Log($"[OnlineManager] StartLocalTestSession() 호출 시작 (테스트 캐릭터: {LocalSelectedCharacterName})");
             StartLocalTestSession();
         }
     }

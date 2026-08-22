@@ -41,6 +41,19 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
     private bool gameEnded;
     private bool remoteAwaitingNextSpawn;
 
+    public Player1_TetrisBlock CurrentActiveBlock
+    {
+        get
+        {
+            if (currentTetromino == null || !currentTetromino.activeInHierarchy) return null;
+            Player1_TetrisBlock block = currentTetromino.GetComponent<Player1_TetrisBlock>();
+            return block != null && block.enabled ? block : null;
+        }
+    }
+
+    // 이 조각을 실제로 조종할 권한이 없는(=상대) 클라이언트에서 연출용 앵커로 쓰는 더미 미러.
+    public Transform RemoteMirrorTransform => remoteTetromino != null ? remoteTetromino.transform : null;
+
     private void OnEnable()
     {
         Player1_TetrisBlock.EnsureGridInitialized();
@@ -57,6 +70,7 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
         session.OnTetrominoMoved -= HandleRemoteMove;
         session.OnTetrominoLockedCell -= HandleRemoteLockCell;
         session.OnTetrominoLineDeleted -= HandleRemoteLineDeleted;
+        session.OnTetrominoLineDeletedImmediate -= HandleRemoteLineDeletedImmediate;
         session.OnGarbageRowAdded -= HandleGarbageRowAdded;
     }
 
@@ -68,6 +82,7 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
         session.OnTetrominoMoved -= HandleRemoteMove; session.OnTetrominoMoved += HandleRemoteMove;
         session.OnTetrominoLockedCell -= HandleRemoteLockCell; session.OnTetrominoLockedCell += HandleRemoteLockCell;
         session.OnTetrominoLineDeleted -= HandleRemoteLineDeleted; session.OnTetrominoLineDeleted += HandleRemoteLineDeleted;
+        session.OnTetrominoLineDeletedImmediate -= HandleRemoteLineDeletedImmediate; session.OnTetrominoLineDeletedImmediate += HandleRemoteLineDeletedImmediate;
         session.OnGarbageRowAdded -= HandleGarbageRowAdded; session.OnGarbageRowAdded += HandleGarbageRowAdded;
     }
 
@@ -187,6 +202,28 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
     {
         if (player != 1 || !IsRemotePlayer || Player1_TetrisBlock.grid_1 == null) return;
         StartCoroutine(PlayRemoteLineClear(row));
+    }
+
+    private void HandleRemoteLineDeletedImmediate(int player, int row)
+    {
+        if (player != 1 || !IsRemotePlayer || Player1_TetrisBlock.grid_1 == null ||
+            row < Player1_TetrisBlock.bottomHeight || row >= Player1_TetrisBlock.height) return;
+
+        for (int x = Player1_TetrisBlock.leftMostXAxis; x <= Player1_TetrisBlock.width; x++)
+        {
+            Transform block = Player1_TetrisBlock.grid_1[x, row];
+            Player1_TetrisBlock.grid_1[x, row] = null;
+            if (block != null) Destroy(block.gameObject);
+        }
+
+        for (int y = row + 1; y <= Player1_TetrisBlock.height; y++)
+            for (int x = Player1_TetrisBlock.leftMostXAxis; x <= Player1_TetrisBlock.width; x++)
+                if (Player1_TetrisBlock.grid_1[x, y] != null)
+                {
+                    Player1_TetrisBlock.grid_1[x, y - 1] = Player1_TetrisBlock.grid_1[x, y];
+                    Player1_TetrisBlock.grid_1[x, y] = null;
+                    Player1_TetrisBlock.grid_1[x, y - 1].position += Vector3.down;
+                }
     }
 
     private IEnumerator PlayRemoteLineClear(int row)

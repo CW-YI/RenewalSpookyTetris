@@ -48,6 +48,10 @@ public class GameCharacter : MonoBehaviour
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
+    private SkillGaugeReadyVFX player1ReadyVfx;
+    private SkillGaugeReadyVFX player2ReadyVfx;
+    private Image player1ReadyGauge;
+    private Image player2ReadyGauge;
 
     private void Awake()
     {
@@ -106,7 +110,13 @@ public class GameCharacter : MonoBehaviour
     void Update()
     {
         if (subscribedSession == null) SubscribeSession();
+        RefreshSkillReadyPresentation(1);
+        RefreshSkillReadyPresentation(2);
         if (OnlineManager.Instance == null) return;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (Input.GetKeyDown(KeyCode.F2)) FillSkillGaugeForDebug();
+#endif
 
         if ((LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient) && !player1_hasUsedSpecialRecovery && (Player1_TetrisBlock.highestHeight > Player1_TetrisBlock.height * (2f / 3)))
         {
@@ -122,6 +132,41 @@ public class GameCharacter : MonoBehaviour
             Debug.Log("HERE WE GO");
         }
     }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private void FillSkillGaugeForDebug()
+    {
+        if (LocalTwoPlayerMode.IsActive)
+        {
+            FillPlayerSkillGaugeForDebug(1);
+            FillPlayerSkillGaugeForDebug(2);
+        }
+        else
+        {
+            FillPlayerSkillGaugeForDebug(OnlineManager.Instance.IsMasterClient ? 1 : 2);
+        }
+
+        Debug.Log("[Developer] F2: local skill gauge filled.");
+    }
+
+    private void FillPlayerSkillGaugeForDebug(int player)
+    {
+        float current = player == 1 ? player1_currentSkillGauge : player2_currentSkillGauge;
+        float maximum = player == 1 ? player1_maxSkillGauge : player2_maxSkillGauge;
+        float amount = Mathf.Max(0f, maximum - current);
+
+        if (Session != null)
+        {
+            if (player == 1) Session.RPC_UpdateGaugePlayer1(amount);
+            else Session.RPC_UpdateGaugePlayer2(amount);
+        }
+        else
+        {
+            if (player == 1) UpdateGaugePlayer1(amount);
+            else UpdateGaugePlayer2(amount);
+        }
+    }
+#endif
 
     private void OnDestroy()
     {
@@ -251,6 +296,50 @@ public class GameCharacter : MonoBehaviour
             player2_skill_6 = gaugeSlot == 6;
         }
         ConsumeSkillGauge(player);
+    }
+
+    private void RefreshSkillReadyPresentation(int player)
+    {
+        Image gauge = GetConfiguredSkillGauge(player);
+        SkillGaugeReadyVFX effect = player == 1 ? player1ReadyVfx : player2ReadyVfx;
+        Image previousGauge = player == 1 ? player1ReadyGauge : player2ReadyGauge;
+
+        if (previousGauge != gauge)
+        {
+            if (effect != null) effect.SetReady(false);
+            effect = SkillGaugeReadyVFX.GetOrCreate(gauge);
+            if (player == 1)
+            {
+                player1ReadyGauge = gauge;
+                player1ReadyVfx = effect;
+            }
+            else
+            {
+                player2ReadyGauge = gauge;
+                player2ReadyVfx = effect;
+            }
+        }
+
+        float current = player == 1 ? player1_currentSkillGauge : player2_currentSkillGauge;
+        float maximum = player == 1 ? player1_maxSkillGauge : player2_maxSkillGauge;
+        if (effect != null) effect.SetReady(maximum > 0f && current >= maximum - 0.001f);
+    }
+
+    private Image GetConfiguredSkillGauge(int player)
+    {
+        if (player == 1)
+        {
+            if (player1_skill_2) return player1_skillGauge_2;
+            if (player1_skill_4) return player1_skillGauge_4;
+            if (player1_skill_6) return player1_skillGauge_6;
+        }
+        else
+        {
+            if (player2_skill_2) return player2_skillGauge_2;
+            if (player2_skill_4) return player2_skillGauge_4;
+            if (player2_skill_6) return player2_skillGauge_6;
+        }
+        return null;
     }
 
     #region player 1
