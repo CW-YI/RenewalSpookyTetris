@@ -1294,7 +1294,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
         if (overlayCanvas == null || startGameMatch == null) yield break;
 
         overlayCanvas.enabled = false;
-        while (!startGameMatch.gameStarted)
+        startGameMatch.HideGameBoards();
+        while (!startGameMatch.InitialVersusFinished)
         {
             ApplyInitialPvEVersusOpponent();
             yield return null;
@@ -1330,6 +1331,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         }
 
         if (overlayCanvas != null) overlayCanvas.enabled = false;
+        startGameMatch.HideGameBoards();
 
         // 첫 라운드에서 끝난 Animator 상태와 end 트리거를 확실하게 제거하기 위해
         // VS 부모를 한 프레임 껐다가 모든 자식을 초기화한 뒤 다시 켠다.
@@ -1369,6 +1371,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
         if (startGameMatch.VsPlayer2object != null) startGameMatch.VsPlayer2object.SetActive(false);
         startGameMatch.VsStart.SetActive(false);
         if (activeMonsterRig != null) activeMonsterRig.SetActive(true);
+        if (startGameMatch.GamePlayer1 != null) startGameMatch.GamePlayer1.SetActive(true);
+        if (startGameMatch.GamePlayer2 != null) startGameMatch.GamePlayer2.SetActive(false);
         if (overlayCanvas != null) overlayCanvas.enabled = true;
     }
 

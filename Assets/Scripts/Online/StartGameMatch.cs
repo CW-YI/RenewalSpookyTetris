@@ -60,6 +60,7 @@ public class StartGameMatch : MonoBehaviour
     public GameObject GamePlayer1;
     public GameObject GamePlayer2;
     public GameObject VsStart;
+    public bool InitialVersusFinished { get; private set; }
 
     // Start()에서 한 번만 OnlineManager.Instance.IsConnected를 확인하면, OnlineManager의
     // StartLocalTestSession()/StartSharedSession()이 비동기라서 연결이 끝나기 전에 이 체크가
@@ -279,15 +280,30 @@ public class StartGameMatch : MonoBehaviour
         ResetMatchValues();
         Debug.Log("[StartGameMatch] CountDownToStartGame 코루틴 진입, 2초 대기 시작");
         yield return new WaitForSeconds(2f);
-        Debug.Log($"[StartGameMatch] GamePlayer1/2 SetActive(true) 호출 직전. GamePlayer1={(GamePlayer1 == null ? "null!!" : "있음")}, GamePlayer2={(GamePlayer2 == null ? "null!!" : "있음")}");
-        GamePlayer1.SetActive(true); GamePlayer2.SetActive(true);
-        PreparePassivesForCountdown();
-        Debug.Log("[StartGameMatch] GamePlayer1/2 SetActive(true) 완료");
+        if (!PvEMode.IsActive)
+        {
+            Debug.Log($"[StartGameMatch] GamePlayer1/2 SetActive(true) 호출 직전. GamePlayer1={(GamePlayer1 == null ? "null!!" : "있음")}, GamePlayer2={(GamePlayer2 == null ? "null!!" : "있음")}");
+            GamePlayer1.SetActive(true); GamePlayer2.SetActive(true);
+            PreparePassivesForCountdown();
+            Debug.Log("[StartGameMatch] GamePlayer1/2 SetActive(true) 완료");
+        }
         yield return new WaitForSeconds(1f);
         Vsanimator.SetTrigger("end");
 
         yield return new WaitForSeconds(1.5f);
         Vs.SetActive(false);
+        InitialVersusFinished = true;
+        if (PvEMode.IsActive)
+        {
+            // PvE 인트로에서는 캐릭터와 몬스터의 VS 이미지만 보여준다.
+            // VS가 완전히 끝난 뒤에 전투 보드와 HUD를 함께 표시한다.
+            if (VsPlayer1object != null) VsPlayer1object.SetActive(false);
+            if (VsPlayer2object != null) VsPlayer2object.SetActive(false);
+            if (VsStart != null) VsStart.SetActive(false);
+            if (GamePlayer1 != null) GamePlayer1.SetActive(true);
+            if (GamePlayer2 != null) GamePlayer2.SetActive(false);
+            PreparePassivesForCountdown();
+        }
         yield return new WaitForSeconds(0.5f);
         CountDown.SetActive(true);
 
