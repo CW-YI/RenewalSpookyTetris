@@ -1297,9 +1297,12 @@ public sealed class PvEPrototypeController : MonoBehaviour
         startGameMatch.HideGameBoards();
         while (!startGameMatch.InitialVersusFinished)
         {
+            SetPlayerBoardCellsVisible(false);
             ApplyInitialPvEVersusOpponent();
             yield return null;
         }
+        SetPlayerBoardCellsVisible(true);
+        if (activeMonsterRig != null) activeMonsterRig.SetActive(true);
         overlayCanvas.enabled = true;
     }
 
@@ -1307,12 +1310,12 @@ public sealed class PvEPrototypeController : MonoBehaviour
     {
         if (startGameMatch == null || startGameMatch.VsPlayer2object == null) return;
 
-        bool useStaticOpponentImage = activeMonsterRig == null;
+        Sprite opponentSprite = LoadVersusMonsterSprite(stageIndex);
+        bool useStaticOpponentImage = opponentSprite != null;
         startGameMatch.VsPlayer2object.SetActive(useStaticOpponentImage);
+        if (activeMonsterRig != null) activeMonsterRig.SetActive(!useStaticOpponentImage);
         if (!useStaticOpponentImage || startGameMatch.VsPlayer2 == null) return;
 
-        Sprite opponentSprite = LoadChangguiSprite();
-        if (opponentSprite == null) return;
         startGameMatch.VsPlayer2.sprite = opponentSprite;
         startGameMatch.VsPlayer2.preserveAspect = true;
         startGameMatch.VsPlayer2.color = Color.white;
@@ -1332,6 +1335,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
         if (overlayCanvas != null) overlayCanvas.enabled = false;
         startGameMatch.HideGameBoards();
+        SetPlayerBoardCellsVisible(false);
 
         // 첫 라운드에서 끝난 Animator 상태와 end 트리거를 확실하게 제거하기 위해
         // VS 부모를 한 프레임 껐다가 모든 자식을 초기화한 뒤 다시 켠다.
@@ -1370,6 +1374,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         if (startGameMatch.VsPlayer1object != null) startGameMatch.VsPlayer1object.SetActive(false);
         if (startGameMatch.VsPlayer2object != null) startGameMatch.VsPlayer2object.SetActive(false);
         startGameMatch.VsStart.SetActive(false);
+        SetPlayerBoardCellsVisible(true);
         if (activeMonsterRig != null) activeMonsterRig.SetActive(true);
         if (startGameMatch.GamePlayer1 != null) startGameMatch.GamePlayer1.SetActive(true);
         if (startGameMatch.GamePlayer2 != null) startGameMatch.GamePlayer2.SetActive(false);
@@ -1381,8 +1386,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         switch (index)
         {
             case 0:
-                // 창귀는 전투와 VS 화면 모두 새 애니메이션 리그를 그대로 사용한다.
-                return null;
+                return LoadChangguiSprite();
             case 1:
                 if (dokkaebiVersusSprite == null)
                     dokkaebiVersusSprite = Resources.Load<Sprite>("PvE/Monsters/DokkaebiVS");
@@ -1393,6 +1397,23 @@ public sealed class PvEPrototypeController : MonoBehaviour
                 return gumihoVersusSprite;
             default:
                 return null;
+        }
+    }
+
+    private static void SetPlayerBoardCellsVisible(bool visible)
+    {
+        Player1_TetrisBlock.EnsureGridInitialized();
+        Transform[,] grid = Player1_TetrisBlock.grid_1;
+        if (grid == null) return;
+
+        for (int x = 0; x < grid.GetLength(0); x++)
+        {
+            for (int y = 0; y < grid.GetLength(1); y++)
+            {
+                Transform cell = grid[x, y];
+                if (cell != null && cell.gameObject.activeSelf != visible)
+                    cell.gameObject.SetActive(visible);
+            }
         }
     }
 
