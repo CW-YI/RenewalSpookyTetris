@@ -153,7 +153,14 @@ public class Player1_TetrisBlock : TetrisBlock
             }
             else
             {
-                if (!isGameOver) { isGameOver = true; OnGameOver?.Invoke(); }
+                if (!isGameOver)
+                {
+                    if (!Dracula.TryConsumePassive(1))
+                    {
+                        isGameOver = true;
+                        OnGameOver?.Invoke();
+                    }
+                }
             }
         }
 

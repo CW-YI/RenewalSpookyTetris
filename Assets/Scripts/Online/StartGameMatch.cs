@@ -342,6 +342,7 @@ public class StartGameMatch : MonoBehaviour
         FindAnyObjectByType<Witch>()?.PreparePassiveForIntro();
         FindAnyObjectByType<Puppeteer>()?.PreparePassiveForIntro();
         FindAnyObjectByType<Ghost>()?.PreparePassiveForIntro();
+        FindAnyObjectByType<Dracula>()?.PreparePassiveForIntro();
         Debug.Log("[StartGameMatch] Passive presentation started before the 3-second countdown.");
     }
 
