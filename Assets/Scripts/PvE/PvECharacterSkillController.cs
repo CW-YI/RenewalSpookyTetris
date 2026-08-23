@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,6 +15,7 @@ public sealed class PvECharacterSkillController : MonoBehaviour
     private GameCharacter gameCharacter;
     private Player1_TetrominoSpawner playerSpawner;
     private Animator skillAnimator;
+    private PuppeteerSkillVFX puppeteerSkillVfx;
     private GameObject mummyBoundaryPrefab;
     private string selectedCharacter;
     private float witchDefenseGauge;
@@ -124,7 +126,13 @@ public sealed class PvECharacterSkillController : MonoBehaviour
 
         foreach (Puppeteer component in FindObjectsByType<Puppeteer>(FindObjectsInactive.Include))
         {
-            if (selectedCharacter == "Puppeteer") skillAnimator = component.animator_p1;
+            if (selectedCharacter == "Puppeteer")
+            {
+                skillAnimator = component.animator_p1;
+                puppeteerSkillVfx = component.GetComponent<PuppeteerSkillVFX>();
+                if (puppeteerSkillVfx == null)
+                    puppeteerSkillVfx = component.gameObject.AddComponent<PuppeteerSkillVFX>();
+            }
             component.enabled = false;
             Destroy(component);
         }
@@ -187,7 +195,9 @@ public sealed class PvECharacterSkillController : MonoBehaviour
 
     private bool TryUsePuppeteerActive()
     {
-        Player1_TetrisBlock tetrisBlock = FindAnyObjectByType<Player1_TetrisBlock>();
+        // NEXT 미리보기에도 비활성 Player1_TetrisBlock 컴포넌트가 있으므로
+        // 씬 전체 검색 대신 PvP와 동일하게 스포너가 관리하는 현재 조각만 사용한다.
+        Player1_TetrisBlock tetrisBlock = playerSpawner != null ? playerSpawner.CurrentActiveBlock : null;
         if (tetrisBlock == null || tetrisBlock.transform.childCount < 4) return false;
         if (!HasFourEmptyCells(
                 Player1_TetrisBlock.grid_1,
@@ -198,7 +208,13 @@ public sealed class PvECharacterSkillController : MonoBehaviour
             return false;
 
         Transform[] pieces = new Transform[4];
-        for (int i = 0; i < pieces.Length; i++) pieces[i] = tetrisBlock.transform.GetChild(i);
+        Vector3[] sourcePositions = new Vector3[4];
+        Vector3[] destinationPositions = new Vector3[4];
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            pieces[i] = tetrisBlock.transform.GetChild(i);
+            sourcePositions[i] = pieces[i].position;
+        }
         tetrisBlock.transform.DetachChildren();
 
         int placed = 0;
@@ -207,7 +223,8 @@ public sealed class PvECharacterSkillController : MonoBehaviour
             for (int x = Player1_TetrisBlock.leftMostXAxis; x <= Player1_TetrisBlock.width && placed < pieces.Length; x++)
             {
                 if (Player1_TetrisBlock.grid_1[x, y] != null) continue;
-                pieces[placed].position = new Vector3(x, y, 0f);
+                destinationPositions[placed] = new Vector3(x, y, 0f);
+                pieces[placed].position = destinationPositions[placed];
                 Player1_TetrisBlock.grid_1[x, y] = pieces[placed];
                 placed++;
             }
@@ -226,12 +243,36 @@ public sealed class PvECharacterSkillController : MonoBehaviour
                 Mathf.RoundToInt(pieces[0].position.y), Mathf.RoundToInt(pieces[1].position.y),
                 Mathf.RoundToInt(pieces[2].position.y), Mathf.RoundToInt(pieces[3].position.y)
             });
+
         // 실제 줄 삭제 전에 게이지를 소비해야 스킬로 지운 줄의 게이지가 정상적으로 다시 쌓인다.
         gameCharacter.ConsumeSkillGauge(1);
         battle?.NotifySkillGaugeChanged();
-        tetrisBlock.DeleteBlock();
+        tetrisBlock.DeleteBlock(false, false);
         Destroy(tetrisBlock.gameObject);
+
+        System.Func<IEnumerator> clearCompletedLines = Player1_TetrisBlock.ResolvePuppeteerCompletedLinesAnimated;
+        if (puppeteerSkillVfx != null)
+        {
+            puppeteerSkillVfx.PlayActive(
+                1,
+                skillAnimator,
+                pieces,
+                sourcePositions,
+                destinationPositions,
+                clearCompletedLines,
+                () => playerSpawner?.NewTetromino());
+        }
+        else
+        {
+            StartCoroutine(ResolvePuppeteerLinesAndSpawnNext());
+        }
         return true;
+    }
+
+    private IEnumerator ResolvePuppeteerLinesAndSpawnNext()
+    {
+        yield return StartCoroutine(Player1_TetrisBlock.ResolvePuppeteerCompletedLinesAnimated());
+        playerSpawner?.NewTetromino();
     }
 
     private void HandleSpecialColorLineCleared(int row)
