@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -10,8 +11,6 @@ public class Dracula : MonoBehaviour
     public GameCharacter gameCharacter;
     public Animator animator_p1;
     public Animator animator_p2;
-
-    private static readonly Color DraculaImpactColor = new Color(0.62f, 0.02f, 0.08f, 1f);
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
@@ -288,7 +287,10 @@ public class Dracula : MonoBehaviour
     #region 패시브: 최초 1회 게임오버 무효화 + 상단 4줄 제거
     // Player1_TetrisBlock/Player2_TetrisBlock의 Update()에서 게임오버를 확정 짓기 직전에 호출된다.
     // true를 반환하면 그 프레임의 게임오버 처리가 취소된다.
-    public static bool TryConsumePassive(int player)
+    // currentPiece: 지금 조작 중이던(아직 그리드에 잠기지 않은) 조각. 연출에 함께 포함시키고
+    //               제거해야 "블록 흔적"이 남지 않는다.
+    // onRevivalComplete: 연출이 끝난 뒤 호출된다 (새 조각 스폰 등 후속 처리용).
+    public static bool TryConsumePassive(int player, GameObject currentPiece, Action onRevivalComplete)
     {
         if (player == 1)
         {
@@ -301,7 +303,21 @@ public class Dracula : MonoBehaviour
             player2PassiveUsed = true;
         }
 
-        ClearTopFourRows(player);
+        Debug.Log($"[Dracula] P{player} 패시브(부활) 발동 - 상단 4줄 제거 후 게임 계속");
+
+        Dracula instance = FindAnyObjectByType<Dracula>();
+        List<DraculaBatSkillVFX.MeltGroup> groups = BuildRevivalMeltGroups(player, currentPiece);
+
+        if (instance != null && instance.skillVfx != null)
+        {
+            instance.skillVfx.PlayRevivalVfx(player, groups, onRevivalComplete);
+        }
+        else
+        {
+            foreach (var group in groups) group.OnCleared?.Invoke();
+            onRevivalComplete?.Invoke();
+        }
+
         OnlineManager.Instance?.Session?.RPC_Dracula_PassiveTriggered(player);
         return true;
     }
@@ -311,8 +327,16 @@ public class Dracula : MonoBehaviour
         if (!IsRemoteGrid(player)) return;
         if (player == 1) player1PassiveUsed = true;
         else player2PassiveUsed = true;
-        ClearTopFourRows(player);
-        CharacterSkillCameraImpact.Play(player, DraculaImpactColor, 0.7f, showBorder: true, showFlash: true);
+
+        List<DraculaBatSkillVFX.MeltGroup> groups = BuildRevivalMeltGroups(player, null);
+        if (skillVfx != null)
+        {
+            skillVfx.PlayRevivalVfx(player, groups, null);
+        }
+        else
+        {
+            foreach (var group in groups) group.OnCleared?.Invoke();
+        }
     }
 
     private static bool IsRemoteGrid(int player)
@@ -322,25 +346,68 @@ public class Dracula : MonoBehaviour
         return player == 1 ? !OnlineManager.Instance.IsMasterClient : OnlineManager.Instance.IsMasterClient;
     }
 
-    private static void ClearTopFourRows(int player)
+    // top(height)은 화면에 보이지 않는 게임오버 판정용 오버플로우 줄이라 "위에서 4줄"에는 포함하지 않는다.
+    // 실제로 눈에 보이는 맨 위 4줄(top-1 ~ top-4)을 대상으로 하되, 게임오버 판정을 실제로 해제하기 위해
+    // 오버플로우 줄(top)도 함께 다룬다.
+    // 그룹 순서: (조작 중이던 조각) -> top -> top-1 -> ... -> top-4. 연출에서 이 순서대로 위에서 아래로
+    // 흘러내리며, 각 그룹이 화면에서 사라지는 순간에 맞춰 실제 그리드도 그 그룹만큼만 정리된다.
+    private static List<DraculaBatSkillVFX.MeltGroup> BuildRevivalMeltGroups(int player, GameObject currentPiece)
+    {
+        List<DraculaBatSkillVFX.MeltGroup> groups = new List<DraculaBatSkillVFX.MeltGroup>();
+
+        if (currentPiece != null)
+        {
+            List<Vector3> piecePositions = new List<Vector3>();
+            foreach (Transform child in currentPiece.transform) piecePositions.Add(child.position);
+            if (piecePositions.Count > 0)
+            {
+                groups.Add(new DraculaBatSkillVFX.MeltGroup
+                {
+                    Positions = piecePositions,
+                    OnCleared = () => Destroy(currentPiece)
+                });
+            }
+        }
+
+        int top = player == 1 ? Player1_TetrisBlock.height : Player2_TetrisBlock.height;
+        for (int row = top; row >= top - 4; row--)
+        {
+            int capturedRow = row;
+            List<Vector3> rowPositions = CollectRowPositions(player, row);
+            if (rowPositions.Count == 0) continue;
+            groups.Add(new DraculaBatSkillVFX.MeltGroup
+            {
+                Positions = rowPositions,
+                OnCleared = () => ClearSingleRow(player, capturedRow)
+            });
+        }
+
+        return groups;
+    }
+
+    private static void ClearSingleRow(int player, int row)
     {
         Transform[,] grid = player == 1 ? Player1_TetrisBlock.grid_1 : Player2_TetrisBlock.grid_2;
         int left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
         int right = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
-        int top = player == 1 ? Player1_TetrisBlock.height : Player2_TetrisBlock.height;
         if (grid == null) return;
 
-        for (int y = top; y >= top - 3; y--)
+        for (int x = left; x <= right; x++)
         {
-            for (int x = left; x <= right; x++)
+            if (grid[x, row] != null)
             {
-                if (grid[x, y] != null)
-                {
-                    Destroy(grid[x, y].gameObject);
-                    grid[x, y] = null;
-                }
+                Destroy(grid[x, row].gameObject);
+                grid[x, row] = null;
             }
         }
+    }
+
+    // 매치/라운드가 새로 시작될 때 StartGameMatch.ResetMatchValues()에서 호출된다.
+    // 씬을 다시 로드하지 않고 같은 씬 안에서 라운드만 재시작하는 경우에도 패시브를 다시 쓸 수 있어야 한다.
+    public static void ResetPassiveState()
+    {
+        player1PassiveUsed = false;
+        player2PassiveUsed = false;
     }
     #endregion
 }

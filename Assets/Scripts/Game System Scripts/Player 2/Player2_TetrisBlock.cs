@@ -130,7 +130,16 @@ public class Player2_TetrisBlock : TetrisBlock
             {
                 if (!isGameOver)
                 {
-                    if (!Dracula.TryConsumePassive(2))
+                    // TryConsumePassive가 true를 반환하면 이 조각(gameObject) 정리까지 이미 예약된 상태다.
+                    // 새 조각은 박쥐 연출이 끝난 뒤 콜백으로 스폰해서, "화면 위쪽에 새 블록이 뜨는" 흐름을 보장한다.
+                    bool revived = Dracula.TryConsumePassive(2, gameObject,
+                        () => FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino());
+                    if (revived)
+                    {
+                        Destroy(ghostPiece);
+                        this.enabled = false;
+                    }
+                    else
                     {
                         isGameOver = true;
                         OnGameOver?.Invoke();

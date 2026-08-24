@@ -15,14 +15,26 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
     private const float ScatterDuration = 0.22f;
     private const float TravelDuration = 0.6f;
     private const float ConvergeDuration = 0.22f;
+
+    // 패시브(부활, 흡혈 컨셉) 연출 타이밍
+    private const float FreezeDuration = 0.55f;
+    private const float RowStagger = 0.18f;
+    private const float DripDuration = 0.8f;
+    private const float DripFallDistance = 2.6f;
+    private const int DripSortingOrder = 32738;
+
     private static readonly Color SourceImpactColor = new Color(0.55f, 0.05f, 0.12f, 1f);
     private static readonly Color TargetImpactColor = new Color(0.68f, 0.08f, 0.16f, 1f);
+    private static readonly Color RevivalImpactColor = new Color(0.95f, 0.1f, 0.3f, 1f);
+    private static readonly Color BloodColor = new Color(0.62f, 0.02f, 0.05f, 1f);
 
     [Header("박쥐 기울기/모양 3종 (날갯짓 프레임으로 순환 재생)")]
     [SerializeField] private Sprite[] batSprites = new Sprite[3];
 
     private readonly List<GameObject> liveBats = new List<GameObject>();
     private bool missingSpritesReported;
+    private Texture2D bloodDropTexture;
+    private Sprite bloodDropSprite;
 
     private sealed class Bat
     {
@@ -40,6 +52,8 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
     {
         for (int i = 0; i < liveBats.Count; i++) if (liveBats[i] != null) Destroy(liveBats[i]);
         liveBats.Clear();
+        if (bloodDropSprite != null) Destroy(bloodDropSprite);
+        if (bloodDropTexture != null) Destroy(bloodDropTexture);
     }
 
     /// <param name="sourcePositions">제거되는 줄에서 실제 블록이 있던 칸들의 월드 좌표.</param>
@@ -74,6 +88,101 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
         if (batSprites == null || batSprites.Length < 3) return false;
         for (int i = 0; i < 3; i++) if (batSprites[i] == null) return false;
         return true;
+    }
+
+    /// <summary>
+    /// 드라큘라 패시브(부활) 전용 연출 그룹. 한 그룹(조작 중이던 조각, 또는 한 줄)이 화면에서
+    /// 사라지는 순간 <see cref="OnCleared"/>가 호출되어 실제 그리드/조각을 정리한다.
+    /// </summary>
+    public sealed class MeltGroup
+    {
+        public List<Vector3> Positions;
+        public Action OnCleared;
+    }
+
+    /// <summary>
+    /// 드라큘라 패시브(부활) 전용 연출 — 박쥐가 아닌 흡혈(피) 컨셉.
+    /// 게임오버가 된 순간 그대로 잠깐 정지했다가, 위에서 아래 순서로 블록이 핏방울처럼
+    /// 녹아 흘러내리며 사라진다. "확실히 부활했다"는 걸 알 수 있도록 느리고 뚜렷하게 진행된다.
+    /// </summary>
+    /// <param name="groups">위(조작 중이던 조각)부터 아래(각 줄) 순서로 녹아내릴 그룹들.</param>
+    /// <param name="onComplete">연출이 완전히 끝난 뒤 호출 — 새 조각을 스폰하는 등 후속 처리용.</param>
+    public void PlayRevivalVfx(int player, List<MeltGroup> groups, Action onComplete)
+    {
+        if (groups == null || groups.Count == 0)
+        {
+            onComplete?.Invoke();
+            return;
+        }
+
+        StartCoroutine(RevivalRoutine(player, groups, onComplete));
+    }
+
+    private IEnumerator RevivalRoutine(int player, List<MeltGroup> groups, Action onComplete)
+    {
+        // 1단계: 게임오버가 된 그 순간 상태로 잠깐 정지 — 무슨 일이 있었는지 눈에 들어오게 한다.
+        CharacterSkillCameraImpact.Play(player, RevivalImpactColor, 0.35f, showBorder: true, showFlash: false);
+        yield return new WaitForSeconds(FreezeDuration);
+
+        // 2단계: 위에서 아래로, 줄마다 조금씩 시차를 두고 핏방울처럼 녹아 흘러내린다.
+        // 각 그룹의 실제 제거(OnCleared)는 그 그룹의 드립 이펙트가 나타나는 순간 함께 처리된다.
+        for (int g = 0; g < groups.Count; g++)
+        {
+            MeltGroup group = groups[g];
+            if (group.Positions == null || group.Positions.Count == 0)
+            {
+                group.OnCleared?.Invoke();
+                continue;
+            }
+
+            List<GameObject> drips = new List<GameObject>(group.Positions.Count);
+            foreach (Vector3 pos in group.Positions) drips.Add(CreateDrip(pos));
+
+            group.OnCleared?.Invoke();
+            StartCoroutine(MeltDripGroup(drips));
+
+            if (g < groups.Count - 1) yield return new WaitForSeconds(RowStagger);
+        }
+
+        // 마지막 줄의 드립이 다 흘러내려 사라질 때까지 기다린 뒤 마무리 임팩트.
+        yield return new WaitForSeconds(DripDuration);
+
+        CharacterSkillCameraImpact.Play(player, RevivalImpactColor, 0.95f, showBorder: true, showFlash: true);
+        onComplete?.Invoke();
+    }
+
+    private IEnumerator MeltDripGroup(List<GameObject> drips)
+    {
+        int count = drips.Count;
+        Vector3[] startPositions = new Vector3[count];
+        for (int i = 0; i < count; i++) startPositions[i] = drips[i] != null ? drips[i].transform.position : Vector3.zero;
+
+        float elapsed = 0f;
+        while (elapsed < DripDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / DripDuration);
+            float stretchT = Mathf.Clamp01(t / 0.55f);
+            float fadeT = Mathf.Clamp01((t - 0.45f) / 0.55f);
+            float fallDistance = Mathf.Lerp(0f, DripFallDistance, EaseIn(t));
+
+            for (int i = 0; i < count; i++)
+            {
+                GameObject drip = drips[i];
+                if (drip == null) continue;
+
+                drip.transform.position = startPositions[i] + Vector3.down * fallDistance;
+
+                float scaleX = Mathf.Lerp(1f, 0.28f, stretchT) * Mathf.Lerp(1f, 0f, fadeT);
+                float scaleY = Mathf.Lerp(1f, 1.6f, stretchT) * Mathf.Lerp(1f, 0.2f, fadeT);
+                drip.transform.localScale = new Vector3(scaleX, scaleY, 1f);
+
+                SetSpriteAlpha(drip, 1f - fadeT);
+            }
+            yield return null;
+        }
+
+        for (int i = 0; i < count; i++) if (drips[i] != null) Destroy(drips[i]);
     }
 
     private IEnumerator ActiveRoutine(
@@ -224,6 +333,60 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
         Destroy(bat.root);
     }
 
+    private GameObject CreateDrip(Vector3 position)
+    {
+        CreateBloodDropSprite();
+        if (bloodDropSprite == null) return null;
+
+        GameObject drip = new GameObject("DraculaBloodDrip", typeof(SpriteRenderer));
+        SetFrontGameplayLayer(drip);
+        drip.transform.position = position;
+        SpriteRenderer renderer = drip.GetComponent<SpriteRenderer>();
+        renderer.sprite = bloodDropSprite;
+        renderer.color = BloodColor;
+        renderer.sortingOrder = DripSortingOrder;
+        drip.transform.localScale = Vector3.one * (BatWorldHeight / Mathf.Max(0.01f, bloodDropSprite.bounds.size.y));
+        return drip;
+    }
+
+    private void CreateBloodDropSprite()
+    {
+        if (bloodDropSprite != null) return;
+        const int size = 64;
+        bloodDropTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            name = "DraculaRuntimeBloodDrop",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        Color[] pixels = new Color[size * size];
+        Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
+        float radius = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float distance = Vector2.Distance(new Vector2(x, y), center) / radius;
+                float alpha = Mathf.Pow(Mathf.Clamp01(1f - distance), 1.4f);
+                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+            }
+        }
+        bloodDropTexture.SetPixels(pixels);
+        bloodDropTexture.Apply(false, true);
+        bloodDropSprite = Sprite.Create(bloodDropTexture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+        bloodDropSprite.name = "DraculaRuntimeBloodDropSprite";
+    }
+
+    private static void SetSpriteAlpha(GameObject go, float alpha)
+    {
+        if (go == null) return;
+        SpriteRenderer renderer = go.GetComponent<SpriteRenderer>();
+        if (renderer == null) return;
+        Color color = renderer.color;
+        color.a = alpha;
+        renderer.color = color;
+    }
+
     private static float AverageX(List<Vector3> positions)
     {
         if (positions == null || positions.Count == 0) return 0f;
@@ -239,6 +402,7 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
     }
 
     private static float EaseOut(float t) => 1f - Mathf.Pow(1f - t, 3f);
+    private static float EaseIn(float t) => t * t;
     private static float EaseInOut(float t) => t * t * (3f - 2f * t);
 
     private static void SetFrontGameplayLayer(GameObject target)

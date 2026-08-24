@@ -365,6 +365,7 @@ public class StartGameMatch : MonoBehaviour
         timeElapsed = 0f;
         lineController?.ResetMatchValues();
         FindAnyObjectByType<GameCharacter>()?.ResetForNewMatch();
+        Dracula.ResetPassiveState();
         OnlineManager.Instance?.Session?.ResetResultCache();
     }
 
