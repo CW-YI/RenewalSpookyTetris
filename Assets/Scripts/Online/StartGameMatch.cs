@@ -62,6 +62,7 @@ public class StartGameMatch : MonoBehaviour
     public GameObject GamePlayer1;
     public GameObject GamePlayer2;
     public GameObject VsStart;
+    public bool InitialVersusFinished { get; private set; }
 
     // Start()에서 한 번만 OnlineManager.Instance.IsConnected를 확인하면, OnlineManager의
     // StartLocalTestSession()/StartSharedSession()이 비동기라서 연결이 끝나기 전에 이 체크가
@@ -283,7 +284,6 @@ public class StartGameMatch : MonoBehaviour
         ResetMatchValues();
         Debug.Log("[StartGameMatch] CountDownToStartGame 코루틴 진입, 2초 대기 시작");
         yield return new WaitForSeconds(2f);
-
         if (PvEMode.IsActive)
         {
             // PvE는 VS 배너/일러스트가 사라지는 순간에 게임판(플레이 UI)도 함께
@@ -292,13 +292,16 @@ public class StartGameMatch : MonoBehaviour
             yield return new WaitForSeconds(1f);
             Vsanimator.SetTrigger("end");
 
-            GamePlayer1.SetActive(true); GamePlayer2.SetActive(true);
+            if (GamePlayer1 != null) GamePlayer1.SetActive(true);
+            if (GamePlayer2 != null) GamePlayer2.SetActive(false);
             PreparePassivesForCountdown();
             // PvE는 VS 배너/일러스트가 사라지는 순간 바로 보스 애니메이션이 보여야
             // 하고, 3-2-1 카운트다운 없이 곧장 전투가 시작된다.
-            Vs.SetActive(false);
-            VsPlayer1object.SetActive(false);
-            VsPlayer2object.SetActive(false);
+            if (Vs != null) Vs.SetActive(false);
+            if (VsPlayer1object != null) VsPlayer1object.SetActive(false);
+            if (VsPlayer2object != null) VsPlayer2object.SetActive(false);
+            if (VsStart != null) VsStart.SetActive(false);
+            InitialVersusFinished = true;
             yield return new WaitForSeconds(0.5f);
         }
         else
@@ -312,6 +315,7 @@ public class StartGameMatch : MonoBehaviour
 
             yield return new WaitForSeconds(1.5f);
             Vs.SetActive(false);
+            InitialVersusFinished = true;
             yield return new WaitForSeconds(0.5f);
             CountDown.SetActive(true);
 

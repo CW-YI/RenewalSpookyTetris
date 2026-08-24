@@ -63,12 +63,36 @@ public sealed class PvEPrototypeController : MonoBehaviour
         }
     }
 
+    private readonly struct MonsterCinematicSettings
+    {
+        public readonly string FaceSpriteName;
+        public readonly Vector2 FaceCorrection;
+        public readonly float ZoomSize;
+
+        public MonsterCinematicSettings(string faceSpriteName, Vector2 faceCorrection, float zoomSize)
+        {
+            FaceSpriteName = faceSpriteName;
+            FaceCorrection = faceCorrection;
+            ZoomSize = zoomSize;
+        }
+    }
+
     private static readonly MonsterDefinition[] Monsters =
     {
         new MonsterDefinition("창귀", "HOLD 봉인 / 다음 3블록 무작위", 450, 20f, 1, MonsterEffect.RandomNext, new Color(0.26f, 0.48f, 0.58f)),
         new MonsterDefinition("도깨비", "다음 3블록 회전 봉인", 650, 18f, 1, MonsterEffect.RotationLock, new Color(0.72f, 0.32f, 0.18f)),
         new MonsterDefinition("구미호", "HOLD·하드드롭 또는 좌우 조작 교환", 850, 18f, 1, MonsterEffect.GumihoCycle, new Color(0.72f, 0.35f, 0.72f)),
         new MonsterDefinition("장산범", "제거 불가 쓰레기 줄 / 중간보스 패턴 모방", 1800, 16f, 1, MonsterEffect.BossCycle, new Color(0.78f, 0.74f, 0.66f), true),
+    };
+
+    // 몬스터 패배 연출의 얼굴 레이어 / 위치(X, Y) / 줌 크기.
+    // X: 양수=오른쪽, Y: 양수=위, ZoomSize: 작을수록 더 크게 확대.
+    private static readonly MonsterCinematicSettings[] MonsterCinematicProfiles =
+    {
+        new MonsterCinematicSettings("head",          new Vector2(0f, -0.22f), 4.2f), // 창귀 앞쪽 인물 얼굴
+        new MonsterCinematicSettings("sclera",        new Vector2(0f, -0.05f), 4.0f), // 도깨비 눈 중심
+        new MonsterCinematicSettings("sclera",        new Vector2(0f, -0.08f), 4.2f), // 구미호 눈 중심
+        new MonsterCinematicSettings("original_mask", new Vector2(0f, -0.03f), 3.8f), // 장산범 가면 중심
     };
 
     private static readonly string[] MonsterHpSkinPaths =
@@ -1373,11 +1397,14 @@ public sealed class PvEPrototypeController : MonoBehaviour
         if (overlayCanvas == null || startGameMatch == null) yield break;
 
         overlayCanvas.enabled = false;
-        while (!startGameMatch.gameStarted)
+        startGameMatch.HideGameBoards();
+        while (!startGameMatch.InitialVersusFinished)
         {
+            SetPlayerBoardCellsVisible(false);
             ApplyInitialPvEVersusOpponent();
             yield return null;
         }
+        SetPlayerBoardCellsVisible(true);
 
         // VS 연출이 끝나는 시점(게임 시작)에 일러스트를 내리고 애니메이션 리그를 켠다.
         if (startGameMatch.VsPlayer2object != null) startGameMatch.VsPlayer2object.SetActive(false);
@@ -1418,6 +1445,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         Sprite opponentSprite = LoadVersusMonsterSprite(stageIndex);
         bool useStaticOpponentImage = opponentSprite != null;
         startGameMatch.VsPlayer2object.SetActive(useStaticOpponentImage);
+        if (activeMonsterRig != null) activeMonsterRig.SetActive(!useStaticOpponentImage);
         if (!useStaticOpponentImage || startGameMatch.VsPlayer2 == null) return;
 
         startGameMatch.VsPlayer2.sprite = opponentSprite;
@@ -1438,6 +1466,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
         }
 
         if (overlayCanvas != null) overlayCanvas.enabled = false;
+        startGameMatch.HideGameBoards();
+        SetPlayerBoardCellsVisible(false);
 
         // 첫 라운드에서 끝난 Animator 상태와 end 트리거를 확실하게 제거하기 위해
         // VS 부모를 한 프레임 껐다가 모든 자식을 초기화한 뒤 다시 켠다.
@@ -1490,6 +1520,10 @@ public sealed class PvEPrototypeController : MonoBehaviour
         yield return new WaitForSeconds(1.4f);
 
         startGameMatch.VsStart.SetActive(false);
+        SetPlayerBoardCellsVisible(true);
+        if (activeMonsterRig != null) activeMonsterRig.SetActive(true);
+        if (startGameMatch.GamePlayer1 != null) startGameMatch.GamePlayer1.SetActive(true);
+        if (startGameMatch.GamePlayer2 != null) startGameMatch.GamePlayer2.SetActive(false);
         if (overlayCanvas != null) overlayCanvas.enabled = true;
     }
 
@@ -1513,6 +1547,23 @@ public sealed class PvEPrototypeController : MonoBehaviour
                 return jangsanbeomVersusSprite;
             default:
                 return null;
+        }
+    }
+
+    private static void SetPlayerBoardCellsVisible(bool visible)
+    {
+        Player1_TetrisBlock.EnsureGridInitialized();
+        Transform[,] grid = Player1_TetrisBlock.grid_1;
+        if (grid == null) return;
+
+        for (int x = 0; x < grid.GetLength(0); x++)
+        {
+            for (int y = 0; y < grid.GetLength(1); y++)
+            {
+                Transform cell = grid[x, y];
+                if (cell != null && cell.gameObject.activeSelf != visible)
+                    cell.gameObject.SetActive(visible);
+            }
         }
     }
 
@@ -1567,6 +1618,9 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     private IEnumerator PlayPvEWinnerCinematic(bool victory)
     {
+        // Destroy()는 프레임 끝에 처리되므로 먼저 비활성화하지 않으면
+        // 카메라가 움직이는 첫 프레임에 현재/고스트/고정 블록이 함께 보인다.
+        HidePlayerBlockVisualsForCinematic();
         playerSpawner?.ClearAllVisuals();
         if (lineController != null)
         {
@@ -1587,6 +1641,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
         Vector3 initialCameraPosition = camera.transform.position;
         float initialCameraSize = camera.orthographicSize;
+        float cinematicZoomSize = victory ? 5f : GetMonsterCinematicZoomSize();
         Vector3 focusPoint;
         Vector3 targetCameraPosition;
 
@@ -1613,11 +1668,17 @@ public sealed class PvEPrototypeController : MonoBehaviour
         }
         else
         {
+            if (monsterAnimationCoroutine != null)
+            {
+                StopCoroutine(monsterAnimationCoroutine);
+                monsterAnimationCoroutine = null;
+            }
+
             if (activeMonsterAnimator != null)
-                activeMonsterAnimator.Play("jangsanbeom_atk", 0, 0f);
+                activeMonsterAnimator.Play(GetMonsterFinisherState(), 0, 0f);
 
             focusPoint = activeMonsterRig != null
-                ? GetMonsterVisualCenter(activeMonsterRig)
+                ? GetMonsterFaceFocusPoint(activeMonsterRig)
                 : new Vector3(36f, 13f, 0f);
             targetCameraPosition = new Vector3(focusPoint.x, focusPoint.y, initialCameraPosition.z);
         }
@@ -1638,27 +1699,112 @@ public sealed class PvEPrototypeController : MonoBehaviour
             elapsed += Time.unscaledDeltaTime;
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / zoomDuration));
             camera.transform.position = Vector3.Lerp(initialCameraPosition, targetCameraPosition, t);
-            camera.orthographicSize = Mathf.Lerp(initialCameraSize, 5f, t);
-            if (maskMaterial != null) maskMaterial.SetFloat("_Cutoff", Mathf.Lerp(1.5f, 0.2f, t));
+            camera.orthographicSize = Mathf.Lerp(initialCameraSize, cinematicZoomSize, t);
+            if (maskMaterial != null)
+            {
+                // 카메라가 이동하면 얼굴의 뷰포트 좌표도 달라지므로
+                // 원형 마스크 중심을 매 프레임 얼굴 위치에 다시 맞춘다.
+                maskMaterial.SetVector("_Center", camera.WorldToViewportPoint(focusPoint));
+                maskMaterial.SetFloat("_Cutoff", Mathf.Lerp(1.5f, 0.2f, t));
+            }
             yield return null;
         }
 
         yield return new WaitForSecondsRealtime(2.5f);
 
-        const float zoomOutDuration = 1.2f;
-        elapsed = 0f;
-        while (elapsed < zoomOutDuration)
+        if (circleWipe != null) circleWipe.SetActive(false);
+        if (maskMaterial != null) maskMaterial.SetFloat("_Cutoff", 1.5f);
+        ReturnToLobby();
+    }
+
+    private void HidePlayerBlockVisualsForCinematic()
+    {
+        foreach (Player1_TetrisBlock block in FindObjectsByType<Player1_TetrisBlock>(FindObjectsInactive.Include))
         {
-            elapsed += Time.unscaledDeltaTime;
-            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / zoomOutDuration));
-            camera.transform.position = Vector3.Lerp(targetCameraPosition, initialCameraPosition, t);
-            camera.orthographicSize = Mathf.Lerp(5f, initialCameraSize, t);
-            if (maskMaterial != null) maskMaterial.SetFloat("_Cutoff", Mathf.Lerp(0.2f, 1.5f, t));
-            yield return null;
+            if (block == null) continue;
+            if (block.GhostPiece != null) block.GhostPiece.SetActive(false);
+            block.gameObject.SetActive(false);
         }
 
-        if (circleWipe != null) circleWipe.SetActive(false);
-        ReturnToLobby();
+        Transform[,] grid = Player1_TetrisBlock.grid_1;
+        if (grid == null) return;
+
+        for (int x = 0; x < grid.GetLength(0); x++)
+        {
+            for (int y = 0; y < grid.GetLength(1); y++)
+            {
+                Transform cell = grid[x, y];
+                if (cell != null) cell.gameObject.SetActive(false);
+            }
+        }
+    }
+
+    private string GetMonsterFinisherState()
+    {
+        switch (stageIndex)
+        {
+            case 0: return "changgui_atk";
+            case 1: return "dokkaebi_atk";
+            case 2: return "gumiho_char";
+            default: return "jangsanbeom_atk";
+        }
+    }
+
+    private float GetMonsterCinematicZoomSize()
+    {
+        int profileIndex = Mathf.Clamp(stageIndex, 0, MonsterCinematicProfiles.Length - 1);
+        return MonsterCinematicProfiles[profileIndex].ZoomSize;
+    }
+
+    private Vector3 GetMonsterFaceFocusPoint(GameObject monsterRig)
+    {
+        SpriteRenderer[] renderers = monsterRig.GetComponentsInChildren<SpriteRenderer>(true);
+        if (renderers.Length == 0) return monsterRig.transform.position;
+
+        // 전체 몸의 비율이 아니라 실제 얼굴을 그리는 레이어를 직접 찾는다.
+        // 창귀는 head, 도깨비/구미호는 눈 흰자, 장산범은 가면이 얼굴 기준이다.
+        int profileIndex = Mathf.Clamp(stageIndex, 0, MonsterCinematicProfiles.Length - 1);
+        MonsterCinematicSettings profile = MonsterCinematicProfiles[profileIndex];
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            SpriteRenderer renderer = renderers[i];
+            if (renderer == null || renderer.sprite == null) continue;
+            if (!string.Equals(renderer.sprite.name, profile.FaceSpriteName, System.StringComparison.OrdinalIgnoreCase)) continue;
+
+            Bounds faceBounds = renderer.bounds;
+            return new Vector3(
+                faceBounds.center.x + faceBounds.extents.x * profile.FaceCorrection.x,
+                faceBounds.center.y + faceBounds.extents.y * profile.FaceCorrection.y,
+                faceBounds.center.z);
+        }
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+
+        // 각 원본 PSB의 전체 실루엣 안에서 실제 얼굴 중심을 측정한 좌표다.
+        // 불꽃, 꼬리, 방망이처럼 바운드를 크게 만드는 장식 때문에 공통 head 본은 사용하지 않는다.
+        Vector2 normalizedFace;
+        switch (stageIndex)
+        {
+            case 0: // 창귀: 사람 얼굴 기준(뒤쪽 호랑이는 제외)
+                normalizedFace = new Vector2(0.50f, 0.69f);
+                break;
+            case 1: // 도깨비: 오른쪽 방망이 때문에 얼굴이 실루엣 중심보다 왼쪽
+                normalizedFace = new Vector2(0.43f, 0.82f);
+                break;
+            case 2: // 구미호: 위아래 꼬리 사이의 얼굴
+                normalizedFace = new Vector2(0.50f, 0.72f);
+                break;
+            default: // 장산범: 긴 털과 꼬리보다 훨씬 위에 있는 가면
+                normalizedFace = new Vector2(0.50f, 0.86f);
+                break;
+        }
+
+        return new Vector3(
+            Mathf.Lerp(bounds.min.x, bounds.max.x, normalizedFace.x),
+            Mathf.Lerp(bounds.min.y, bounds.max.y, normalizedFace.y),
+            bounds.center.z);
     }
 
     private static Vector3 GetMonsterVisualCenter(GameObject monsterRig)
@@ -1791,12 +1937,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
         monsterPortrait = portrait.GetComponent<Image>();
         monsterPortrait.preserveAspect = true;
 
-        const float hudCenterX = 430f;
         CreateTextlessMonsterHpBar(monsterHud.transform, new Vector2(790f, -210f));
         BuildCombatEffectUi(overlayCanvas.transform);
-
-        Button lobbyButton = CreateButton("Lobby Button", monsterHud.transform, "LOBBY", new Vector2(hudCenterX, -954f), new Vector2(250f, 42f), new Color(0.12f, 0.1f, 0.18f, 0.86f));
-        lobbyButton.onClick.AddListener(ReturnToLobby);
 
         resultPanel = CreateImage("Result Panel", overlayCanvas.transform, new Color(0.02f, 0.01f, 0.04f, 0.96f));
         RectTransform resultRect = resultPanel.GetComponent<RectTransform>();
