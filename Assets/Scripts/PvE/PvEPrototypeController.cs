@@ -153,8 +153,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private Sprite dokkaebiPadlockSprite;
     private Sprite changguiHoldSealSprite;
     private Sprite changguiNextFogSprite;
-    private SpriteRenderer gameBackgroundRenderer;
-    private Sprite originalBackgroundSprite;
     private GameObject rotationLockWorldVisual;
     private GameObject rotationLockVisualPiece;
     private SpriteRenderer rotationLockPadlockRenderer;
@@ -191,7 +189,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private Sprite changguiSprite;
     private Sprite dokkaebiVersusSprite;
     private Sprite gumihoVersusSprite;
-    private Sprite jangsanbeomVersusSprite;
     private GameObject activeMonsterRig;
     private Animator activeMonsterAnimator;
     private Coroutine monsterAnimationCoroutine;
@@ -304,8 +301,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
         Player1_TetrisBlock.OnAddToGridFunctionCalled -= HandlePieceLocked;
         Player1_TetrisBlock.OnGameOver -= HandleGameOver;
         ClearAnimatedMonster();
-        if (gameBackgroundRenderer != null && originalBackgroundSprite != null)
-            gameBackgroundRenderer.sprite = originalBackgroundSprite;
         if (Instance == this) Instance = null;
     }
 
@@ -379,23 +374,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
         if (startGameMatch != null && startGameMatch.GamePlayer2 != null)
             startGameMatch.GamePlayer2.SetActive(false);
-
-        ApplyPvEBackground();
-    }
-
-    private void ApplyPvEBackground()
-    {
-        GameObject backgroundObject = GameObject.Find("gameBackground");
-        if (backgroundObject == null) return;
-
-        gameBackgroundRenderer = backgroundObject.GetComponent<SpriteRenderer>();
-        if (gameBackgroundRenderer == null) return;
-
-        Sprite pveBackground = Resources.Load<Sprite>("PvE/Backgrounds/PvEBackground");
-        if (pveBackground == null) return;
-
-        originalBackgroundSprite = gameBackgroundRenderer.sprite;
-        gameBackgroundRenderer.sprite = pveBackground;
     }
 
     private void FindHoldUi()
@@ -517,7 +495,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         else if (index == 3)
         {
             resourcePath = "PvE/MonsterRigs/Jangsanbeom/jangsanbeom_rig_unity";
-            controllerPath = "PvE/MonsterRigs/Jangsanbeom/jangsanbeom_rig_unity";
+            controllerPath = "PvE/MonsterRigs/Jangsanbeom/jangsanbeom_animator";
             idleState = "jangsanbeom_idle";
             activeJangsanbeomIdleState = idleState;
         }
@@ -536,9 +514,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
         activeMonsterRig = Instantiate(rigPrefab);
         activeMonsterRig.name = $"PvE {Monsters[index].Name} Rig";
-        // VS 연출 중에는 일러스트만 보여야 하므로, 리그는 VS 연출이 끝난 뒤
-        // PlayStageVersus/ApplyInitialPvEVersusOpponent에서 명시적으로 켠다.
-        activeMonsterRig.SetActive(false);
 
         SpriteRenderer[] renderers = activeMonsterRig.GetComponentsInChildren<SpriteRenderer>(true);
         foreach (SpriteRenderer spriteRenderer in renderers)
@@ -963,57 +938,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
         monsterAnimationCoroutine = null;
     }
 
-    // 도깨비/창귀/구미호 패턴(디버프, NEXT 교란)이 완전히 끝났을 때만 호출된다.
-    // AdvancePlayerDebuffAfterPiece / ConsumeRandomizedSpawn에서 지속시간이 0이 되는 시점에 확인한다.
-    private void TryReturnJangsanbeomToBaseIdle()
-    {
-        if (stageIndex != 3 || activeMonsterAnimator == null) return;
-        if (HasOngoingMonsterSkillEffect) return;
-        if (string.IsNullOrEmpty(activeJangsanbeomIdleState) || activeJangsanbeomIdleState == "jangsanbeom_idle") return;
-
-        GetJangsanbeomReturnState(activeJangsanbeomIdleState, out string returnState, out float returnDuration);
-        if (string.IsNullOrEmpty(returnState)) return;
-
-        if (monsterAnimationCoroutine != null) StopCoroutine(monsterAnimationCoroutine);
-        monsterAnimationCoroutine = StartCoroutine(PlayJangsanbeomReturnSequence(activeMonsterAnimator, returnState, returnDuration));
-        activeJangsanbeomIdleState = "jangsanbeom_idle";
-    }
-
-    private static void GetJangsanbeomReturnState(string idleState, out string returnState, out float returnDuration)
-    {
-        switch (idleState)
-        {
-            case "jangsanbeom_idle_dokkaebi":
-                returnState = "jangsanbeom_dokkaebi_return";
-                returnDuration = 0.77f;
-                break;
-
-            case "jangsanbeom_idle_changgui":
-                returnState = "jangsanbeom_changgui_return";
-                returnDuration = 0.77f;
-                break;
-
-            case "jangsanbeom_idle_gumiho":
-                returnState = "jangsanbeom_gumiho_return";
-                returnDuration = 0.84f;
-                break;
-
-            default:
-                returnState = null;
-                returnDuration = 0f;
-                break;
-        }
-    }
-
-    private IEnumerator PlayJangsanbeomReturnSequence(Animator expectedAnimator, string returnState, float returnDuration)
-    {
-        expectedAnimator.Play(returnState, 0, 0f);
-        yield return new WaitForSeconds(returnDuration);
-        if (expectedAnimator != null && expectedAnimator == activeMonsterAnimator)
-            expectedAnimator.Play("jangsanbeom_idle", 0, 0f);
-        monsterAnimationCoroutine = null;
-    }
-
     private IEnumerator ReturnMonsterToIdle(Animator expectedAnimator, string idleState, float delay = 2f)
     {
         yield return new WaitForSeconds(delay);
@@ -1052,8 +976,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
             pendingDebuffPlacements = 0;
             ShowMessage($"{GetDebuffName(activeDebuff)} 발동! {activeDebuffPlacementsRemaining}블록 지속");
         }
-
-        TryReturnJangsanbeomToBaseIdle();
     }
 
     private void ClearPlayerDebuffs()
@@ -1195,7 +1117,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
     {
         if (!IsBattleActive || randomizedSpawnsRemaining <= 0) return false;
         randomizedSpawnsRemaining--;
-        if (randomizedSpawnsRemaining <= 0) TryReturnJangsanbeomToBaseIdle();
         RefreshUi();
         return true;
     }
@@ -1378,16 +1299,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
             ApplyInitialPvEVersusOpponent();
             yield return null;
         }
-
-        // VS 연출이 끝나는 시점(게임 시작)에 일러스트를 내리고 애니메이션 리그를 켠다.
-        if (startGameMatch.VsPlayer2object != null) startGameMatch.VsPlayer2object.SetActive(false);
-        if (activeMonsterRig != null)
-        {
-            activeMonsterRig.SetActive(true);
-            // 비활성 상태였던 동안 Animator가 멈춰 있었으므로, 켜진 뒤 실제 idle
-            // 포즈가 적용된 프레임을 기준으로 크기/위치를 다시 맞춘다.
-            StartCoroutine(RefitAnimatedMonsterAfterIdleFrame(activeMonsterRig));
-        }
         overlayCanvas.enabled = true;
     }
 
@@ -1395,31 +1306,12 @@ public sealed class PvEPrototypeController : MonoBehaviour
     {
         if (startGameMatch == null || startGameMatch.VsPlayer2object == null) return;
 
-        // StartGameMatch.CountDownToStartGame()은 end 트리거가 끝나면 Vs 배너를
-        // 먼저 끄고, 그 뒤 0.5초 후 3-2-1 카운트다운을 시작한다. 이 시점부터는
-        // 일러스트 대신 애니메이션을 보여줘서 카운트다운 내내 보스가 움직이게 한다.
-        bool versusPresentationEnded = startGameMatch.Vs != null && !startGameMatch.Vs.activeSelf;
-        if (versusPresentationEnded)
-        {
-            startGameMatch.VsPlayer2object.SetActive(false);
-            if (activeMonsterRig != null && !activeMonsterRig.activeSelf)
-            {
-                activeMonsterRig.SetActive(true);
-                // 비활성 상태였던 동안 Animator가 멈춰 있었으므로, 켜진 뒤 실제
-                // idle 포즈가 적용된 프레임을 기준으로 크기/위치를 다시 맞춘다.
-                StartCoroutine(RefitAnimatedMonsterAfterIdleFrame(activeMonsterRig));
-            }
-            return;
-        }
-
-        // VS 연출 중에는 뒤의 애니메이션 리그가 보이지 않도록 계속 꺼둔다.
-        if (activeMonsterRig != null) activeMonsterRig.SetActive(false);
-
-        Sprite opponentSprite = LoadVersusMonsterSprite(stageIndex);
-        bool useStaticOpponentImage = opponentSprite != null;
+        bool useStaticOpponentImage = activeMonsterRig == null;
         startGameMatch.VsPlayer2object.SetActive(useStaticOpponentImage);
         if (!useStaticOpponentImage || startGameMatch.VsPlayer2 == null) return;
 
+        Sprite opponentSprite = LoadChangguiSprite();
+        if (opponentSprite == null) return;
         startGameMatch.VsPlayer2.sprite = opponentSprite;
         startGameMatch.VsPlayer2.preserveAspect = true;
         startGameMatch.VsPlayer2.color = Color.white;
@@ -1471,25 +1363,12 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
         yield return new WaitForSeconds(1.8f);
         if (startGameMatch.Vsanimator != null) startGameMatch.Vsanimator.SetTrigger("end");
-
-        // 보스 일러스트가 사라지는 순간 바로 애니메이션이 보이도록, end 연출이
-        // 시작되는 시점에 캐릭터 일러스트/VS 배너까지 한 번에 내리고 리그를
-        // 켠다(남은 대기 시간 동안 배너·일러스트가 남아있다가 뒤늦게 사라지는
-        // 공백을 없앤다).
-        if (startGameMatch.VsPlayer1object != null) startGameMatch.VsPlayer1object.SetActive(false);
-        if (startGameMatch.VsPlayer2object != null) startGameMatch.VsPlayer2object.SetActive(false);
-        if (startGameMatch.Vs != null) startGameMatch.Vs.SetActive(false);
-        if (activeMonsterRig != null)
-        {
-            activeMonsterRig.SetActive(true);
-            // 비활성 상태였던 동안 Animator가 멈춰 있었으므로, 켜진 뒤 실제 idle
-            // 포즈가 적용된 프레임을 기준으로 크기/위치를 다시 맞춘다.
-            StartCoroutine(RefitAnimatedMonsterAfterIdleFrame(activeMonsterRig));
-        }
-
         yield return new WaitForSeconds(1.4f);
 
+        if (startGameMatch.VsPlayer1object != null) startGameMatch.VsPlayer1object.SetActive(false);
+        if (startGameMatch.VsPlayer2object != null) startGameMatch.VsPlayer2object.SetActive(false);
         startGameMatch.VsStart.SetActive(false);
+        if (activeMonsterRig != null) activeMonsterRig.SetActive(true);
         if (overlayCanvas != null) overlayCanvas.enabled = true;
     }
 
@@ -1498,7 +1377,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
         switch (index)
         {
             case 0:
-                return LoadChangguiSprite();
+                // 창귀는 전투와 VS 화면 모두 새 애니메이션 리그를 그대로 사용한다.
+                return null;
             case 1:
                 if (dokkaebiVersusSprite == null)
                     dokkaebiVersusSprite = Resources.Load<Sprite>("PvE/Monsters/DokkaebiVS");
@@ -1507,10 +1387,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
                 if (gumihoVersusSprite == null)
                     gumihoVersusSprite = Resources.Load<Sprite>("PvE/Monsters/GumihoVS");
                 return gumihoVersusSprite;
-            case 3:
-                if (jangsanbeomVersusSprite == null)
-                    jangsanbeomVersusSprite = Resources.Load<Sprite>("PvE/Monsters/JangsanbeomVS");
-                return jangsanbeomVersusSprite;
             default:
                 return null;
         }

@@ -116,20 +116,6 @@ public class SelectCharacter : MonoBehaviour
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
 
-    void Awake()
-    {
-        // 배경 교체, Player2 UI 숨김, 타이머/준비 버튼 텍스트는 첫 프레임이
-        // 그려지기 전(Start의 1초 지연보다 앞서)에 적용해야 PvP용 기본값
-        // ("60", "Ready" 등)이 잠깐 노출되는 것을 막을 수 있다.
-        if (PvEMode.IsActive)
-        {
-            ApplyPvEBackground();
-            ConfigurePvECharacterSelect();
-            TimerText.text = "PvE";
-            readyButtonText.text = "전투 시작";
-        }
-    }
-
     void Start()
     {
         if (CountDown != null) CountDown.SetActive(false);
@@ -161,7 +147,13 @@ public class SelectCharacter : MonoBehaviour
         if (timerOn) return;
         timerOn = true;
         LoadingScreen.SetActive(false);
-        if (PvEMode.IsActive) timerOn = false;
+        if (PvEMode.IsActive)
+        {
+            timerOn = false;
+            TimerText.text = "PvE";
+            readyButtonText.text = "전투 시작";
+            ConfigurePvECharacterSelect();
+        }
         else if (LocalTwoPlayerMode.IsActive) readyButtonText.text = "Player 1 Ready";
         CharacterButtonArray();
     }
@@ -633,19 +625,5 @@ public class SelectCharacter : MonoBehaviour
             GameObject target = GameObject.Find(objectName);
             if (target != null) target.SetActive(false);
         }
-    }
-
-    private void ApplyPvEBackground()
-    {
-        GameObject backgroundObject = GameObject.Find("Canvas/background");
-        if (backgroundObject == null) return;
-
-        Image backgroundImage = backgroundObject.GetComponent<Image>();
-        if (backgroundImage == null) return;
-
-        Sprite pveBackground = Resources.Load<Sprite>("PvE/Backgrounds/PvEBackground");
-        if (pveBackground == null) return;
-
-        backgroundImage.sprite = pveBackground;
     }
 }
