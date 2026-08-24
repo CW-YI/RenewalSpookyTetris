@@ -316,10 +316,34 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
     public void SetPvERoundPaused(bool paused)
     {
         enabled = !paused;
+        SetPvERoundVisualsVisible(!paused);
         if (currentTetromino == null) return;
 
         Player1_TetrisBlock block = currentTetromino.GetComponent<Player1_TetrisBlock>();
         if (block != null) block.enabled = !paused;
+    }
+
+    private void SetPvERoundVisualsVisible(bool visible)
+    {
+        SetTetrominoRenderersVisible(currentTetromino, visible);
+        SetTetrominoRenderersVisible(holdTetromino, visible);
+        SetTetrominoRenderersVisible(remoteTetromino, visible);
+        SetTetrominoRenderersVisible(remoteLockedRoot, visible);
+
+        foreach (GameObject queued in nextTetrominoes)
+            SetTetrominoRenderersVisible(queued, visible);
+
+        if (currentTetromino == null) return;
+        Player1_TetrisBlock currentBlock = currentTetromino.GetComponent<Player1_TetrisBlock>();
+        if (currentBlock != null)
+            SetTetrominoRenderersVisible(currentBlock.GhostPiece, visible);
+    }
+
+    private static void SetTetrominoRenderersVisible(GameObject tetromino, bool visible)
+    {
+        if (tetromino == null) return;
+        foreach (SpriteRenderer renderer in tetromino.GetComponentsInChildren<SpriteRenderer>(true))
+            renderer.enabled = visible;
     }
 
     private bool CheckIfBlockHasAlreadySpawned(int index)

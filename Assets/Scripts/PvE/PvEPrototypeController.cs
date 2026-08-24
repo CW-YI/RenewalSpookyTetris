@@ -79,10 +79,10 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
     private static readonly MonsterDefinition[] Monsters =
     {
-        new MonsterDefinition("창귀", "HOLD 봉인 / 다음 3블록 무작위", 450, 20f, 1, MonsterEffect.RandomNext, new Color(0.26f, 0.48f, 0.58f)),
-        new MonsterDefinition("도깨비", "다음 3블록 회전 봉인", 650, 18f, 1, MonsterEffect.RotationLock, new Color(0.72f, 0.32f, 0.18f)),
-        new MonsterDefinition("구미호", "HOLD·하드드롭 또는 좌우 조작 교환", 850, 18f, 1, MonsterEffect.GumihoCycle, new Color(0.72f, 0.35f, 0.72f)),
-        new MonsterDefinition("장산범", "제거 불가 쓰레기 줄 / 중간보스 패턴 모방", 1800, 16f, 1, MonsterEffect.BossCycle, new Color(0.78f, 0.74f, 0.66f), true),
+        new MonsterDefinition("창귀", "HOLD 봉인 / 다음 3블록 무작위", 400, 20f, 1, MonsterEffect.RandomNext, new Color(0.26f, 0.48f, 0.58f)),
+        new MonsterDefinition("도깨비", "다음 1블록 회전 봉인", 500, 18f, 1, MonsterEffect.RotationLock, new Color(0.72f, 0.32f, 0.18f)),
+        new MonsterDefinition("구미호", "HOLD·하드드롭 또는 좌우 조작 교환", 600, 18f, 1, MonsterEffect.GumihoCycle, new Color(0.72f, 0.35f, 0.72f)),
+        new MonsterDefinition("장산범", "제거 불가 쓰레기 줄 / 중간보스 패턴 모방", 1000, 16f, 1, MonsterEffect.BossCycle, new Color(0.78f, 0.74f, 0.66f), true),
     };
 
     // 몬스터 패배 연출의 얼굴 레이어 / 위치(X, Y) / 줌 크기.
@@ -94,6 +94,21 @@ public sealed class PvEPrototypeController : MonoBehaviour
         new MonsterCinematicSettings("sclera",        new Vector2(0f, -0.08f), 4.2f), // 구미호 눈 중심
         new MonsterCinematicSettings("original_mask", new Vector2(0f, -0.03f), 3.8f), // 장산범 가면 중심
     };
+
+    // 각 PSB 리그의 피벗과 여백이 서로 달라 공통 바운드 정렬 대신 몬스터별로
+    // 플레이 화면에서 직접 맞춘 루트 좌표와 크기를 사용한다.
+    private static readonly Vector3[] MonsterRigPositions =
+    {
+        new Vector3(32.7f, -2.4f, 0f), // 창귀
+        new Vector3(32.9f, -1.4f, 0f), // 도깨비
+        new Vector3(33.8f, -0.8f, 0f), // 구미호
+        new Vector3(33.3f, -2.8f, 0f), // 장산범
+    };
+
+    private static readonly float[] MonsterRigScales = { 2f, 2f, 1.9f, 2f };
+
+    private static readonly Vector3 ChangguiTailMaskPosition = new Vector3(15.18f, 15f, 0f);
+    private static readonly Vector3 ChangguiTailMaskScale = new Vector3(13f, 17f, 1f);
 
     private static readonly string[] MonsterHpSkinPaths =
     {
@@ -140,8 +155,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private const float FirstAttackDelay = 3f;
     private const float BaseGarbageInterval = 15f;
     private const float DokkaebiGarbageIntervalMultiplier = 0.8f;
-    private const float BossGarbageInterval = 16f;
-    private const float EnragedBossGarbageInterval = 12f;
+    private const float BossGarbageInterval = 18f;
+    private const float EnragedBossGarbageInterval = 17f;
 
     private int stageIndex;
     private int currentHp;
@@ -217,6 +232,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private Animator activeMonsterAnimator;
     private Coroutine monsterAnimationCoroutine;
     private string activeJangsanbeomIdleState;
+    private GameObject changguiBoardOcclusionMask;
     private Image monsterHpShadow;
     private Image monsterHpFrame;
     private Image monsterHpFill;
@@ -336,6 +352,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
 
         if (stageTransitioning && playerSpawner != null)
             playerSpawner.SetPvERoundPaused(true);
+
+        UpdateChangguiBoardOcclusionMask();
     }
 
     private void Update()
@@ -543,6 +561,9 @@ public sealed class PvEPrototypeController : MonoBehaviour
         foreach (SpriteRenderer spriteRenderer in renderers)
             spriteRenderer.sortingOrder += 200;
 
+        if (index == 0)
+            ConfigureChangguiTailOcclusion(renderers);
+
         FitAnimatedMonsterToRightSide(renderers);
 
         activeMonsterAnimator = activeMonsterRig.GetComponentInChildren<Animator>(true);
@@ -565,6 +586,14 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private void FitAnimatedMonsterToRightSide(SpriteRenderer[] renderers)
     {
         if (activeMonsterRig == null || renderers.Length == 0) return;
+
+        if (stageIndex >= 0 && stageIndex < MonsterRigPositions.Length)
+        {
+            float rigScale = MonsterRigScales[stageIndex];
+            activeMonsterRig.transform.SetPositionAndRotation(MonsterRigPositions[stageIndex], Quaternion.identity);
+            activeMonsterRig.transform.localScale = new Vector3(rigScale, rigScale, rigScale);
+            return;
+        }
 
         Bounds bounds = renderers[0].bounds;
         for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
@@ -606,10 +635,72 @@ public sealed class PvEPrototypeController : MonoBehaviour
             StopCoroutine(monsterAnimationCoroutine);
             monsterAnimationCoroutine = null;
         }
+        if (changguiBoardOcclusionMask != null) Destroy(changguiBoardOcclusionMask);
+        changguiBoardOcclusionMask = null;
         if (activeMonsterRig != null) Destroy(activeMonsterRig);
         activeMonsterRig = null;
         activeMonsterAnimator = null;
         activeJangsanbeomIdleState = null;
+    }
+
+    private void ConfigureChangguiTailOcclusion(SpriteRenderer[] renderers)
+    {
+        SpriteRenderer tailRenderer = null;
+        foreach (SpriteRenderer renderer in renderers)
+        {
+            string objectName = renderer.gameObject.name.ToLowerInvariant();
+            string spriteName = renderer.sprite != null ? renderer.sprite.name.ToLowerInvariant() : string.Empty;
+            if (!objectName.Contains("tig_tail") && !spriteName.Contains("tig_tail")) continue;
+
+            tailRenderer = renderer;
+            break;
+        }
+
+        if (tailRenderer == null)
+        {
+            Debug.LogWarning("[PvE] 창귀의 tig_tail 렌더러를 찾지 못해 보드 가림 처리를 생략합니다.");
+            return;
+        }
+
+        if (runtimeWhiteSprite == null)
+            runtimeWhiteSprite = Sprite.Create(
+                Texture2D.whiteTexture,
+                new Rect(0f, 0f, 1f, 1f),
+                new Vector2(0.5f, 0.5f),
+                1f);
+
+        changguiBoardOcclusionMask = new GameObject("Changgui Tail Board Occlusion Mask");
+        SpriteMask boardMask = changguiBoardOcclusionMask.AddComponent<SpriteMask>();
+        boardMask.sprite = runtimeWhiteSprite;
+        boardMask.alphaCutoff = 0.01f;
+        boardMask.isCustomRangeActive = true;
+        boardMask.frontSortingLayerID = tailRenderer.sortingLayerID;
+        boardMask.backSortingLayerID = tailRenderer.sortingLayerID;
+        boardMask.frontSortingOrder = tailRenderer.sortingOrder + 1;
+        boardMask.backSortingOrder = tailRenderer.sortingOrder - 1;
+        tailRenderer.maskInteraction = SpriteMaskInteraction.VisibleOutsideMask;
+
+        // VS 화면에는 보드가 없으므로 전투 보드가 켜질 때만 마스크도 활성화한다.
+        changguiBoardOcclusionMask.SetActive(false);
+        UpdateChangguiBoardOcclusionMask();
+    }
+
+    private void UpdateChangguiBoardOcclusionMask()
+    {
+        if (changguiBoardOcclusionMask == null) return;
+
+        bool boardVisible = stageIndex == 0
+            && !battleEnded
+            && startGameMatch != null
+            && startGameMatch.GamePlayer1 != null
+            && startGameMatch.GamePlayer1.activeInHierarchy;
+        changguiBoardOcclusionMask.SetActive(boardVisible);
+        if (!boardVisible) return;
+
+        // 플레이 화면에서 꼬리와 NEXT 패널의 경계를 직접 맞춘 고정 마스크 영역이다.
+        // 자동 보드 계산을 사용하면 Inspector에서 조정한 위치가 매 프레임 덮어써진다.
+        changguiBoardOcclusionMask.transform.position = ChangguiTailMaskPosition;
+        changguiBoardOcclusionMask.transform.localScale = ChangguiTailMaskScale;
     }
 
     private float CurrentAttackInterval
@@ -837,7 +928,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
                 break;
 
             case MonsterEffect.RotationLock:
-                int rotationPlacements = monster.IsBoss ? 5 : 3;
+                int rotationPlacements = monster.IsBoss ? 2 : 1;
                 QueuePlayerDebuff(PlayerDebuff.RotationLock, rotationPlacements);
                 ShowMessage($"위력 {lastMonsterAttackPower}: 회전 봉인 ({rotationPlacements}블록)");
                 break;
@@ -1277,10 +1368,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
                 }
             }
 
-            int emptyX = Random.Range(left, right + 1);
             for (int x = left; x <= right; x++)
             {
-                if (x == emptyX) continue;
                 GameObject block = Instantiate(unremoveableGarbagePrefab, new Vector3(x, bottom, 0f), Quaternion.identity);
                 grid[x, bottom] = block.transform;
             }
@@ -1560,7 +1649,12 @@ public sealed class PvEPrototypeController : MonoBehaviour
             }
 
             if (activeMonsterAnimator != null)
+            {
                 activeMonsterAnimator.Play(GetMonsterFinisherState(), 0, 0f);
+                // Play() 직후에는 이전 idle 포즈의 렌더러 좌표가 남아 있을 수 있으므로
+                // 종료 모션 첫 포즈를 즉시 평가한 뒤 얼굴 위치를 계산한다.
+                activeMonsterAnimator.Update(0f);
+            }
 
             focusPoint = activeMonsterRig != null
                 ? GetMonsterFaceFocusPoint(activeMonsterRig)
@@ -1583,6 +1677,15 @@ public sealed class PvEPrototypeController : MonoBehaviour
         {
             elapsed += Time.unscaledDeltaTime;
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / zoomDuration));
+
+            // 몬스터별 고정 루트 위치/크기와 종료 공격 모션을 모두 반영한다.
+            // 얼굴 본이 움직여도 매 프레임 카메라 목표를 갱신해 얼굴이 중앙에 남는다.
+            if (!victory && activeMonsterRig != null)
+            {
+                focusPoint = GetMonsterFaceFocusPoint(activeMonsterRig);
+                targetCameraPosition = new Vector3(focusPoint.x, focusPoint.y, initialCameraPosition.z);
+            }
+
             camera.transform.position = Vector3.Lerp(initialCameraPosition, targetCameraPosition, t);
             camera.orthographicSize = Mathf.Lerp(initialCameraSize, cinematicZoomSize, t);
             if (maskMaterial != null)
@@ -1595,7 +1698,19 @@ public sealed class PvEPrototypeController : MonoBehaviour
             yield return null;
         }
 
-        yield return new WaitForSecondsRealtime(2.5f);
+        float holdElapsed = 0f;
+        while (holdElapsed < 2.5f)
+        {
+            holdElapsed += Time.unscaledDeltaTime;
+            if (!victory && activeMonsterRig != null)
+            {
+                focusPoint = GetMonsterFaceFocusPoint(activeMonsterRig);
+                camera.transform.position = new Vector3(focusPoint.x, focusPoint.y, initialCameraPosition.z);
+                if (maskMaterial != null)
+                    maskMaterial.SetVector("_Center", camera.WorldToViewportPoint(focusPoint));
+            }
+            yield return null;
+        }
 
         if (circleWipe != null) circleWipe.SetActive(false);
         if (maskMaterial != null) maskMaterial.SetFloat("_Cutoff", 1.5f);
