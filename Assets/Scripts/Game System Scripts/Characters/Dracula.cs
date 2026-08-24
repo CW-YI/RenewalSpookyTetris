@@ -207,7 +207,8 @@ public class Dracula : MonoBehaviour
             {
                 // 상대 판에는 빈 칸 없이 완전히 채워진 영구 쓰레기 줄을 생성한다 (일반 공격 쓰레기 줄과 구분).
                 pvpLineController?.ApplyFullGarbageRow(opponent);
-            });
+            },
+            animator != null ? animator.transform : null);
     }
 
     private static List<Vector3> CollectRowPositions(int player, int row)

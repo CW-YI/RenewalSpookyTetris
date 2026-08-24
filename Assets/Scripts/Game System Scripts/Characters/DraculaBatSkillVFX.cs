@@ -12,9 +12,9 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
     private const int EffectSortingOrder = 32740;
     private const float BatWorldHeight = 1.35f;
     private const float FlapFrameInterval = 0.055f;
-    private const float ScatterDuration = 0.22f;
-    private const float TravelDuration = 0.6f;
-    private const float ConvergeDuration = 0.22f;
+    private const float ScatterDuration = 0.4f;
+    private const float TravelDuration = 1.3f;
+    private const float ConvergeDuration = 0.4f;
 
     // 패시브(부활, 흡혈 컨셉) 연출 타이밍
     private const float FreezeDuration = 0.55f;
@@ -27,14 +27,25 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
     private static readonly Color TargetImpactColor = new Color(0.68f, 0.08f, 0.16f, 1f);
     private static readonly Color RevivalImpactColor = new Color(0.95f, 0.1f, 0.3f, 1f);
     private static readonly Color BloodColor = new Color(0.62f, 0.02f, 0.05f, 1f);
+    private static readonly Color EmphasisGlowColor = new Color(0.78f, 0.06f, 0.18f, 1f);
+
+    // 임팩트 보강 연출 타이밍
+    private const float CharacterEmphasisDuration = 0.75f;
+    private const float CharacterEmphasisScale = 1.38f;
+    private const float HeroBatScaleMultiplier = 9f;
+    private const float HeroSwoopDuration = 1.2f;
 
     [Header("박쥐 기울기/모양 3종 (날갯짓 프레임으로 순환 재생)")]
     [SerializeField] private Sprite[] batSprites = new Sprite[3];
 
     private readonly List<GameObject> liveBats = new List<GameObject>();
+    private readonly Dictionary<Transform, Vector3> emphasisBaseScales = new Dictionary<Transform, Vector3>();
+    private readonly Dictionary<Transform, Coroutine> emphasisRoutines = new Dictionary<Transform, Coroutine>();
     private bool missingSpritesReported;
     private Texture2D bloodDropTexture;
     private Sprite bloodDropSprite;
+    private Texture2D glowTexture;
+    private Sprite glowSprite;
 
     private sealed class Bat
     {
@@ -48,12 +59,25 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
         public float bobSpeed;
     }
 
+    private void Awake()
+    {
+        CreateGlowSprite();
+    }
+
     private void OnDestroy()
     {
         for (int i = 0; i < liveBats.Count; i++) if (liveBats[i] != null) Destroy(liveBats[i]);
         liveBats.Clear();
         if (bloodDropSprite != null) Destroy(bloodDropSprite);
         if (bloodDropTexture != null) Destroy(bloodDropTexture);
+
+        foreach (KeyValuePair<Transform, Vector3> entry in emphasisBaseScales)
+            if (entry.Key != null) entry.Key.localScale = entry.Value;
+        emphasisBaseScales.Clear();
+        emphasisRoutines.Clear();
+
+        if (glowSprite != null) Destroy(glowSprite);
+        if (glowTexture != null) Destroy(glowTexture);
     }
 
     /// <param name="sourcePositions">제거되는 줄에서 실제 블록이 있던 칸들의 월드 좌표.</param>
@@ -66,7 +90,8 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
         List<Vector3> sourcePositions,
         List<Vector3> targetPositions,
         Action onSourceCleared,
-        Action onTargetFilled)
+        Action onTargetFilled,
+        Transform casterTransform)
     {
         if (!HasAllSprites() || sourcePositions == null || sourcePositions.Count == 0 || targetPositions == null || targetPositions.Count == 0)
         {
@@ -80,7 +105,7 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
             return;
         }
 
-        StartCoroutine(ActiveRoutine(sourcePlayer, targetPlayer, sourcePositions, targetPositions, onSourceCleared, onTargetFilled));
+        StartCoroutine(ActiveRoutine(sourcePlayer, targetPlayer, sourcePositions, targetPositions, onSourceCleared, onTargetFilled, casterTransform));
     }
 
     private bool HasAllSprites()
@@ -121,7 +146,7 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
     private IEnumerator RevivalRoutine(int player, List<MeltGroup> groups, Action onComplete)
     {
         // 1단계: 게임오버가 된 그 순간 상태로 잠깐 정지 — 무슨 일이 있었는지 눈에 들어오게 한다.
-        CharacterSkillCameraImpact.Play(player, RevivalImpactColor, 0.35f, showBorder: true, showFlash: false);
+        CharacterSkillCameraImpact.Play(player, RevivalImpactColor, 0.35f, showBorder: false, showFlash: false);
         yield return new WaitForSeconds(FreezeDuration);
 
         // 2단계: 위에서 아래로, 줄마다 조금씩 시차를 두고 핏방울처럼 녹아 흘러내린다.
@@ -147,7 +172,7 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
         // 마지막 줄의 드립이 다 흘러내려 사라질 때까지 기다린 뒤 마무리 임팩트.
         yield return new WaitForSeconds(DripDuration);
 
-        CharacterSkillCameraImpact.Play(player, RevivalImpactColor, 0.95f, showBorder: true, showFlash: true);
+        CharacterSkillCameraImpact.Play(player, RevivalImpactColor, 0.95f, showBorder: false, showFlash: true);
         onComplete?.Invoke();
     }
 
@@ -191,21 +216,25 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
         List<Vector3> sourcePositions,
         List<Vector3> targetPositions,
         Action onSourceCleared,
-        Action onTargetFilled)
+        Action onTargetFilled,
+        Transform casterTransform)
     {
         bool flyRight = AverageX(targetPositions) >= AverageX(sourcePositions);
         int batCount = targetPositions.Count;
 
-        Bat[] bats = new Bat[batCount];
         Vector3[] spawnPositions = new Vector3[batCount];
         for (int i = 0; i < batCount; i++)
-        {
             spawnPositions[i] = sourcePositions[i % sourcePositions.Count];
-            bats[i] = CreateBat(spawnPositions[i], flyRight);
-        }
 
+        // 예고: 캐릭터 강조 연출 — 이 시점엔 블록이 그대로 남아 있는다.
+        TriggerCharacterEmphasis(casterTransform);
+        yield return HeroBatSwoop(spawnPositions[0]);
+
+        // 히어로 박쥐가 화면을 다 가로지른 뒤에야 실제 블록이 사라지고 박쥐떼로 바뀐다.
         onSourceCleared?.Invoke();
-        CharacterSkillCameraImpact.Play(sourcePlayer, SourceImpactColor, 0.5f, showBorder: false, showFlash: false);
+        CharacterSkillCameraImpact.Play(sourcePlayer, SourceImpactColor, 0.6f, showBorder: false, showFlash: true);
+        Bat[] bats = new Bat[batCount];
+        for (int i = 0; i < batCount; i++) bats[i] = CreateBat(spawnPositions[i], flyRight);
 
         // 1단계: 사방으로 흩어지며 날갯짓 시작
         Vector3[] scatterTargets = new Vector3[batCount];
@@ -272,7 +301,7 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
         }
 
         onTargetFilled?.Invoke();
-        CharacterSkillCameraImpact.Play(targetPlayer, TargetImpactColor, 0.65f, showBorder: true, showFlash: false);
+        CharacterSkillCameraImpact.Play(targetPlayer, TargetImpactColor, 0.65f, showBorder: false, showFlash: false);
 
         for (int i = 0; i < batCount; i++) DestroyBat(bats[i]);
     }
@@ -331,6 +360,134 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
         if (bat.root == null) return;
         liveBats.Remove(bat.root);
         Destroy(bat.root);
+    }
+
+    /// <summary>
+    /// 화면 앞쪽을 크게 스쳐 지나가는 박쥐 한 마리 — 실제 판정과는 무관한 시선 유도용 연출.
+    /// </summary>
+    private IEnumerator HeroBatSwoop(Vector3 originPosition)
+    {
+        // 방향과 무관하게 항상 화면 하단 오른쪽에서 나와 상단 위쪽으로 대각선으로 크게 스쳐 지나간다.
+        Vector3 start = ViewportWorldPosition(new Vector2(1.15f, -0.15f), originPosition.z);
+        Vector3 control = ViewportWorldPosition(new Vector2(0.85f, 0.55f), originPosition.z);
+        Vector3 end = ViewportWorldPosition(new Vector2(0.35f, 1.3f), originPosition.z);
+        bool movesRight = end.x > start.x;
+
+        Bat hero = CreateBat(start, movesRight);
+        if (hero.root == null) yield break;
+
+        float elapsed = 0f;
+        while (elapsed < HeroSwoopDuration && hero.root != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / HeroSwoopDuration);
+            hero.root.transform.position = Bezier(start, control, end, EaseInOut(t));
+            float envelope = Mathf.Sin(t * Mathf.PI);
+            hero.root.transform.localScale = Vector3.one * Mathf.Lerp(0.7f, HeroBatScaleMultiplier, envelope);
+            if (hero.spriteRenderer != null)
+            {
+                Color color = hero.spriteRenderer.color;
+                color.a = 1f - Mathf.Clamp01((t - 0.82f) / 0.18f);
+                hero.spriteRenderer.color = color;
+            }
+            UpdateFlap(hero);
+            yield return null;
+        }
+        DestroyBat(hero);
+    }
+
+    private void TriggerCharacterEmphasis(Transform character)
+    {
+        if (character == null) return;
+        if (emphasisRoutines.TryGetValue(character, out Coroutine running) && running != null)
+        {
+            StopCoroutine(running);
+            if (emphasisBaseScales.TryGetValue(character, out Vector3 resetScale)) character.localScale = resetScale;
+        }
+        if (!emphasisBaseScales.ContainsKey(character)) emphasisBaseScales[character] = character.localScale;
+        emphasisRoutines[character] = StartCoroutine(EmphasizeCharacter(character));
+    }
+
+    private IEnumerator EmphasizeCharacter(Transform character)
+    {
+        Vector3 originalScale = emphasisBaseScales[character];
+        GameObject glow = CreateGlow("DraculaCharacterGlow", character.position, 3.4f, EmphasisGlowColor, EffectSortingOrder - 1);
+        SpriteRenderer glowRenderer = glow != null ? glow.GetComponent<SpriteRenderer>() : null;
+        float elapsed = 0f;
+        while (character != null && elapsed < CharacterEmphasisDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / CharacterEmphasisDuration);
+            float envelope = Mathf.Sin(t * Mathf.PI);
+            character.localScale = Vector3.LerpUnclamped(originalScale, originalScale * CharacterEmphasisScale, envelope);
+            if (glow != null)
+            {
+                glow.transform.position = character.position;
+                glow.transform.localScale = Vector3.one * Mathf.Lerp(2.2f, 4.4f, t);
+                SetGlowAlpha(glowRenderer, envelope * 0.72f);
+            }
+            yield return null;
+        }
+        if (character != null) character.localScale = originalScale;
+        if (glow != null) Destroy(glow);
+        emphasisRoutines.Remove(character);
+    }
+
+    private GameObject CreateGlow(string objectName, Vector3 position, float worldHeight, Color color, int sortingOrder)
+    {
+        if (glowSprite == null) return null;
+        GameObject glow = new GameObject(objectName, typeof(SpriteRenderer));
+        SetFrontGameplayLayer(glow);
+        glow.transform.position = position;
+        glow.transform.localScale = Vector3.one * (worldHeight / Mathf.Max(0.01f, glowSprite.bounds.size.y));
+        SpriteRenderer renderer = glow.GetComponent<SpriteRenderer>();
+        renderer.sprite = glowSprite;
+        renderer.color = color;
+        renderer.sortingOrder = sortingOrder;
+        return glow;
+    }
+
+    private void CreateGlowSprite()
+    {
+        const int size = 64;
+        glowTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            name = "DraculaRuntimeGlow",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        Color[] pixels = new Color[size * size];
+        Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
+        float radius = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float distance = Vector2.Distance(new Vector2(x, y), center) / radius;
+                float alpha = Mathf.Pow(Mathf.Clamp01(1f - distance), 2.2f);
+                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+            }
+        }
+        glowTexture.SetPixels(pixels);
+        glowTexture.Apply(false, true);
+        glowSprite = Sprite.Create(glowTexture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+        glowSprite.name = "DraculaRuntimeGlowSprite";
+    }
+
+    private static void SetGlowAlpha(SpriteRenderer renderer, float alpha)
+    {
+        if (renderer == null) return;
+        Color color = renderer.color;
+        color.a = Mathf.Clamp01(alpha);
+        renderer.color = color;
+    }
+
+    private static Vector3 ViewportWorldPosition(Vector2 viewportPoint, float worldZ)
+    {
+        if (Camera.main == null) return Vector3.zero;
+        float distance = Mathf.Abs(Camera.main.transform.position.z - worldZ);
+        Vector3 world = Camera.main.ViewportToWorldPoint(new Vector3(viewportPoint.x, viewportPoint.y, distance));
+        return new Vector3(world.x, world.y, worldZ);
     }
 
     private GameObject CreateDrip(Vector3 position)
