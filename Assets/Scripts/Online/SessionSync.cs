@@ -152,12 +152,12 @@ public class SessionSync : NetworkBehaviour
     #region 캐릭터: Dracula
     public event Action OnDraculaSetBoolAsTrueP1;
     public event Action OnDraculaSetBoolAsTrueP2;
-    public event Action<int, int, int> OnDraculaUseSkill;
+    public event Action<int, int> OnDraculaUseSkill;
     public event Action<int> OnDraculaPassiveTriggered;
 
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Dracula_SetBoolAsTrueP1() => OnDraculaSetBoolAsTrueP1?.Invoke();
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Dracula_SetBoolAsTrueP2() => OnDraculaSetBoolAsTrueP2?.Invoke();
-    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Dracula_UseSkill(int player, int targetRow, int emptyX) => OnDraculaUseSkill?.Invoke(player, targetRow, emptyX);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Dracula_UseSkill(int player, int targetRow) => OnDraculaUseSkill?.Invoke(player, targetRow);
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Dracula_PassiveTriggered(int player) => OnDraculaPassiveTriggered?.Invoke(player);
     #endregion
 

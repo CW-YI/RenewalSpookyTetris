@@ -9,6 +9,8 @@ public class StartGameMatch : MonoBehaviour
 {
     private string[] characterNames = { "Witch", "Puppeteer", "Mummy", "Ghost", "Goblin", "Dracula", "Zombie", "Random" };
     private int[] characterGauges = { 2, 4, 4, 6, 6, 8, 2, 4 };
+    private static readonly Vector2 DefaultVsIllustrationSize = new Vector2(1900f, 1100f);
+    private static readonly Vector2 DraculaVsIllustrationSize = new Vector2(1425f, 825f);
 
     #region ReadyForStart
     [SerializeField] private Image player1CharacterImage;
@@ -158,6 +160,7 @@ public class StartGameMatch : MonoBehaviour
         player1CharacterImage.sprite = characterfaceImages[player1characterIndex];
         player1CharacterName.sprite = characterTextImages[player1characterIndex];
         VsPlayer1.sprite = characterImages[player1characterIndex];
+        VsPlayer1.rectTransform.sizeDelta = characterNames[player1characterIndex] == "Dracula" ? DraculaVsIllustrationSize : DefaultVsIllustrationSize;
 
         lineController.player1Index = player1characterIndex;
 
@@ -177,6 +180,7 @@ public class StartGameMatch : MonoBehaviour
         player2CharacterImage.sprite = characterfaceImages[player2characterIndex];
         player2CharacterName.sprite = characterTextImages[player2characterIndex];
         VsPlayer2.sprite = characterImages[player2characterIndex];
+        VsPlayer2.rectTransform.sizeDelta = characterNames[player2characterIndex] == "Dracula" ? DraculaVsIllustrationSize : DefaultVsIllustrationSize;
 
         lineController.player2Index = player2characterIndex;
 

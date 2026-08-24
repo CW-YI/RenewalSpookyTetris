@@ -69,8 +69,8 @@ public class Dracula : MonoBehaviour
     private void OnDestroy()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
-        gameCharacter.player1_skill_6 = false;
-        gameCharacter.player2_skill_6 = false;
+        gameCharacter.player1_skill_8 = false;
+        gameCharacter.player2_skill_8 = false;
         gameCharacter.player1_currentSkillGauge = 0f;
         gameCharacter.player2_currentSkillGauge = 0f;
     }
@@ -114,10 +114,8 @@ public class Dracula : MonoBehaviour
         initialized = true;
     }
 
-    // 드라큘라 전용 8칸 게이지 아트가 아직 없어서, 6칸 게이지 슬롯의 UI(Image/bool)를 그대로 빌려 쓰고
-    // maxSkillGauge만 8로 설정한다. 슬롯은 캐릭터당 하나만 쓰이므로 다른 6게이지 캐릭터와 충돌하지 않는다.
-    void HandleSetBoolAsTrueP1() => gameCharacter.ConfigureSkill(1, 8f, 6);
-    void HandleSetBoolAsTrueP2() => gameCharacter.ConfigureSkill(2, 8f, 6);
+    void HandleSetBoolAsTrueP1() => gameCharacter.ConfigureSkill(1, 8f, 8);
+    void HandleSetBoolAsTrueP2() => gameCharacter.ConfigureSkill(2, 8f, 8);
 
     void Update()
     {
@@ -176,23 +174,19 @@ public class Dracula : MonoBehaviour
             return;
         }
 
-        int opponent = player == 1 ? 2 : 1;
-        int opponentLeft = opponent == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
-        int opponentRight = opponent == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
-        int emptyX = Random.Range(opponentLeft, opponentRight + 1);
-
         if (player == 1) Player1_TetrisBlock.numberOfActiveSkillUsed += 1;
         else Player2_TetrisBlock.numberOfActiveSkillUsed += 1;
 
-        Session?.RPC_Dracula_UseSkill(player, targetRow, emptyX);
+        Session?.RPC_Dracula_UseSkill(player, targetRow);
     }
 
-    private void HandleUseSkill(int player, int targetRow, int emptyX)
+    private void HandleUseSkill(int player, int targetRow)
     {
         int opponent = player == 1 ? 2 : 1;
         RemoveGarbageRow(player, targetRow);
         if (pvpLineController == null) pvpLineController = FindAnyObjectByType<PvPLineController>();
-        pvpLineController?.ApplyGarbageRow(opponent, emptyX);
+        // 상대 판에는 빈 칸 없이 완전히 채워진 영구 쓰레기 줄을 생성한다 (일반 공격 쓰레기 줄과 구분).
+        pvpLineController?.ApplyFullGarbageRow(opponent);
         gameCharacter.ConsumeSkillGauge(player);
 
         Animator animator = player == 1 ? animator_p1 : animator_p2;

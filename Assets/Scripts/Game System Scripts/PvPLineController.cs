@@ -391,6 +391,21 @@ public class PvPLineController : MonoBehaviour
         for (int x = left; x <= right; x++) if (x != emptyX) { GameObject block = Instantiate(garbageBlockPrefab, new Vector3(x, bottom, 0f), Quaternion.identity); grid[x, bottom] = block.transform; }
     }
 
+    // 드라큘라 액티브 전용: 빈 칸 없이 완전히 채워진 쓰레기 줄을 생성한다.
+    public void ApplyFullGarbageRow(int player)
+    {
+        if (player == 1) Player1_TetrisBlock.EnsureGridInitialized();
+        else Player2_TetrisBlock.EnsureGridInitialized();
+        Transform[,] grid = player == 1 ? Player1_TetrisBlock.grid_1 : Player2_TetrisBlock.grid_2;
+        int left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
+        int right = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
+        int bottom = player == 1 ? Player1_TetrisBlock.bottomHeight : Player2_TetrisBlock.bottomHeight;
+        int top = player == 1 ? Player1_TetrisBlock.height : Player2_TetrisBlock.height;
+        if (grid == null) return;
+        for (int y = top - 1; y >= bottom; y--) for (int x = left; x <= right; x++) if (grid[x, y] != null) { grid[x, y + 1] = grid[x, y]; grid[x, y] = null; grid[x, y + 1].position += Vector3.up; }
+        for (int x = left; x <= right; x++) { GameObject block = Instantiate(garbageBlockPrefab, new Vector3(x, bottom, 0f), Quaternion.identity); grid[x, bottom] = block.transform; }
+    }
+
     void Player1_InsertGarbageLines(int rows)
     {
         int emptyXAxis = Random.Range(Player1_TetrisBlock.leftMostXAxis, Player1_TetrisBlock.width + 1);
