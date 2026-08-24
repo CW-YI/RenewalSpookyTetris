@@ -37,6 +37,7 @@ public class Player1_TetrisBlock : TetrisBlock
 
     #region 고스트 피스
     private GameObject ghostPiece;
+    public GameObject GhostPiece => ghostPiece;
     #endregion
 
     #region 콤보 관련 변수들
@@ -70,6 +71,9 @@ public class Player1_TetrisBlock : TetrisBlock
 
     public delegate void SpecialColorLineCleared(int row);
     public static event SpecialColorLineCleared OnSpecialColorLineCleared;
+
+    public delegate void GarbageLinesCleared(int rows);
+    public static event GarbageLinesCleared OnGarbageLinesCleared;
 
     public delegate void P1_GameOver();
     public static event P1_GameOver OnGameOver;
@@ -106,6 +110,7 @@ public class Player1_TetrisBlock : TetrisBlock
         tetrominoSpawner = FindAnyObjectByType<Player1_TetrominoSpawner>();
         audioSource = GetComponent<AudioSource>();
     }
+
     void Start()
     {
         EnsureGridInitialized();
@@ -148,7 +153,23 @@ public class Player1_TetrisBlock : TetrisBlock
             }
             else
             {
-                if (!isGameOver) { isGameOver = true; OnGameOver?.Invoke(); }
+                if (!isGameOver)
+                {
+                    // TryConsumePassive가 true를 반환하면 이 조각(gameObject) 정리까지 이미 예약된 상태다.
+                    // 새 조각은 박쥐 연출이 끝난 뒤 콜백으로 스폰해서, "화면 위쪽에 새 블록이 뜨는" 흐름을 보장한다.
+                    bool revived = Dracula.TryConsumePassive(1, gameObject,
+                        () => FindAnyObjectByType<Player1_TetrominoSpawner>().NewTetromino());
+                    if (revived)
+                    {
+                        Destroy(ghostPiece);
+                        this.enabled = false;
+                    }
+                    else
+                    {
+                        isGameOver = true;
+                        OnGameOver?.Invoke();
+                    }
+                }
             }
         }
 
@@ -160,7 +181,11 @@ public class Player1_TetrisBlock : TetrisBlock
 
     void MoveTetrominoes_Player1() //낙하 관련 함수
     {
-        if (Input.GetKey(PlayerLeftKey)) // 왼쪽 이동
+        KeyCode leftInputKey = PvEPrototypeController.IsHorizontalInputReversed ? PlayerRightKey : PlayerLeftKey;
+        KeyCode rightInputKey = PvEPrototypeController.IsHorizontalInputReversed ? PlayerLeftKey : PlayerRightKey;
+        bool rotationPressed = Input.GetKeyDown(PlayerRotateKey);
+
+        if (Input.GetKey(leftInputKey)) // 왼쪽 이동
         {
             if (firstInput == true)
             {
@@ -182,7 +207,7 @@ public class Player1_TetrisBlock : TetrisBlock
             isLastMoveRotation = false;
             previousRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
         }
-        else if (Input.GetKey(PlayerRightKey)) //오른쪽 이동
+        else if (Input.GetKey(rightInputKey)) //오른쪽 이동
         {
             if (firstInput == true)
             {
@@ -203,7 +228,7 @@ public class Player1_TetrisBlock : TetrisBlock
             isLastMoveRotation = false;
             previousRotation = Mathf.RoundToInt(transform.rotation.eulerAngles.z);
         }
-        if (Input.GetKeyDown(PlayerRotateKey)) //회전
+        if (rotationPressed && !PvEPrototypeController.IsRotationLocked) //회전
         {
             placementDelay_timer = 0;
             isValidPlacement = false;
@@ -239,10 +264,17 @@ public class Player1_TetrisBlock : TetrisBlock
             }
 
             if (!isValidPlacement) transform.SetPositionAndRotation(positionBeforeRotation, rotationBeforeRotation);
-            else previousRotation = currentRotation;
+            else
+            {
+                previousRotation = currentRotation;
+            }
             isLastMoveRotation = isValidPlacement;
         }
-        else if (Input.GetKeyUp(PlayerLeftKey) || Input.GetKeyUp(PlayerRightKey))
+        else if (rotationPressed)
+        {
+            PvEPrototypeController.Instance?.NotifyRotationBlocked();
+        }
+        else if (Input.GetKeyUp(leftInputKey) || Input.GetKeyUp(rightInputKey))
         {
             inputTimer = 0;
             firstInput = true;
@@ -432,6 +464,7 @@ public class Player1_TetrisBlock : TetrisBlock
             }
         }
         UpdateCombo(rowsDeleted);
+        if (garbageCount > 0) OnGarbageLinesCleared?.Invoke(garbageCount);
         if (rowsDeleted > 0)
         {
             OnSendGarbageLinesToOpponent?.Invoke(rowsDeleted, "Player1");
@@ -686,7 +719,7 @@ public class Player1_TetrisBlock : TetrisBlock
     private KeyCode PlayerRightKey => LocalTwoPlayerMode.IsActive ? KeyCode.D : KeyCode.RightArrow;
     private KeyCode PlayerRotateKey => LocalTwoPlayerMode.IsActive ? KeyCode.W : KeyCode.UpArrow;
     private KeyCode PlayerSoftDropKey => LocalTwoPlayerMode.IsActive ? KeyCode.S : KeyCode.DownArrow;
-    private KeyCode PlayerHardDropKey => KeyCode.Space;
+    private KeyCode PlayerHardDropKey => PvEPrototypeController.IsHoldHardDropSwapped ? KeyCode.C : KeyCode.Space;
 
     bool IsGameOver()
     {

@@ -9,6 +9,8 @@ public class StartGameMatch : MonoBehaviour
 {
     private string[] characterNames = { "Witch", "Puppeteer", "Mummy", "Ghost", "Goblin", "Dracula", "Zombie", "Random" };
     private int[] characterGauges = { 2, 4, 4, 6, 6, 8, 2, 4 };
+    private static readonly Vector2 DefaultVsIllustrationSize = new Vector2(1900f, 1100f);
+    private static readonly Vector2 DraculaVsIllustrationSize = new Vector2(1425f, 825f);
 
     #region ReadyForStart
     [SerializeField] private Image player1CharacterImage;
@@ -60,6 +62,7 @@ public class StartGameMatch : MonoBehaviour
     public GameObject GamePlayer1;
     public GameObject GamePlayer2;
     public GameObject VsStart;
+    public bool InitialVersusFinished { get; private set; }
 
     // Start()에서 한 번만 OnlineManager.Instance.IsConnected를 확인하면, OnlineManager의
     // StartLocalTestSession()/StartSharedSession()이 비동기라서 연결이 끝나기 전에 이 체크가
@@ -158,6 +161,7 @@ public class StartGameMatch : MonoBehaviour
         player1CharacterImage.sprite = characterfaceImages[player1characterIndex];
         player1CharacterName.sprite = characterTextImages[player1characterIndex];
         VsPlayer1.sprite = characterImages[player1characterIndex];
+        VsPlayer1.rectTransform.sizeDelta = characterNames[player1characterIndex] == "Dracula" ? DraculaVsIllustrationSize : DefaultVsIllustrationSize;
 
         lineController.player1Index = player1characterIndex;
 
@@ -177,6 +181,7 @@ public class StartGameMatch : MonoBehaviour
         player2CharacterImage.sprite = characterfaceImages[player2characterIndex];
         player2CharacterName.sprite = characterTextImages[player2characterIndex];
         VsPlayer2.sprite = characterImages[player2characterIndex];
+        VsPlayer2.rectTransform.sizeDelta = characterNames[player2characterIndex] == "Dracula" ? DraculaVsIllustrationSize : DefaultVsIllustrationSize;
 
         lineController.player2Index = player2characterIndex;
 
@@ -279,25 +284,50 @@ public class StartGameMatch : MonoBehaviour
         ResetMatchValues();
         Debug.Log("[StartGameMatch] CountDownToStartGame 코루틴 진입, 2초 대기 시작");
         yield return new WaitForSeconds(2f);
-        Debug.Log($"[StartGameMatch] GamePlayer1/2 SetActive(true) 호출 직전. GamePlayer1={(GamePlayer1 == null ? "null!!" : "있음")}, GamePlayer2={(GamePlayer2 == null ? "null!!" : "있음")}");
-        GamePlayer1.SetActive(true); GamePlayer2.SetActive(true);
-        PreparePassivesForCountdown();
-        Debug.Log("[StartGameMatch] GamePlayer1/2 SetActive(true) 완료");
-        yield return new WaitForSeconds(1f);
-        Vsanimator.SetTrigger("end");
+        if (PvEMode.IsActive)
+        {
+            // PvE는 VS 배너/일러스트가 사라지는 순간에 게임판(플레이 UI)도 함께
+            // 나타나야 자연스럽다. 미리 켜두면 VS 연출이 끝나기 전에 뒤에서
+            // 플레이 UI가 먼저 보여 부자연스러워진다.
+            yield return new WaitForSeconds(1f);
+            Vsanimator.SetTrigger("end");
 
-        yield return new WaitForSeconds(1.5f);
-        Vs.SetActive(false);
-        yield return new WaitForSeconds(0.5f);
-        CountDown.SetActive(true);
+            if (GamePlayer1 != null) GamePlayer1.SetActive(true);
+            if (GamePlayer2 != null) GamePlayer2.SetActive(false);
+            PreparePassivesForCountdown();
+            // PvE는 VS 배너/일러스트가 사라지는 순간 바로 보스 애니메이션이 보여야
+            // 하고, 3-2-1 카운트다운 없이 곧장 전투가 시작된다.
+            if (Vs != null) Vs.SetActive(false);
+            if (VsPlayer1object != null) VsPlayer1object.SetActive(false);
+            if (VsPlayer2object != null) VsPlayer2object.SetActive(false);
+            if (VsStart != null) VsStart.SetActive(false);
+            InitialVersusFinished = true;
+            yield return new WaitForSeconds(0.5f);
+        }
+        else
+        {
+            Debug.Log($"[StartGameMatch] GamePlayer1/2 SetActive(true) 호출 직전. GamePlayer1={(GamePlayer1 == null ? "null!!" : "있음")}, GamePlayer2={(GamePlayer2 == null ? "null!!" : "있음")}");
+            GamePlayer1.SetActive(true); GamePlayer2.SetActive(true);
+            PreparePassivesForCountdown();
+            Debug.Log("[StartGameMatch] GamePlayer1/2 SetActive(true) 완료");
+            yield return new WaitForSeconds(1f);
+            Vsanimator.SetTrigger("end");
 
-        CountDownImage.sprite = CountDownImages[2];
-        yield return new WaitForSeconds(1f);
-        CountDownImage.sprite = CountDownImages[1];
-        yield return new WaitForSeconds(1f);
-        CountDownImage.sprite = CountDownImages[0];
-        yield return new WaitForSeconds(1f);
-        CountDown.SetActive(false);
+            yield return new WaitForSeconds(1.5f);
+            Vs.SetActive(false);
+            InitialVersusFinished = true;
+            yield return new WaitForSeconds(0.5f);
+            CountDown.SetActive(true);
+
+            CountDownImage.sprite = CountDownImages[2];
+            yield return new WaitForSeconds(1f);
+            CountDownImage.sprite = CountDownImages[1];
+            yield return new WaitForSeconds(1f);
+            CountDownImage.sprite = CountDownImages[0];
+            yield return new WaitForSeconds(1f);
+            CountDown.SetActive(false);
+        }
+
         startTime = Time.time;
         timeElapsed = 0f;
         gameStarted = true;
@@ -308,12 +338,22 @@ public class StartGameMatch : MonoBehaviour
         {
             Debug.Log("[StartGameMatch] 로컬 모드: player1startGame.StartGame() 호출");
             player1startGame.StartGame();
-            // 캐릭터 스킬 테스트 중에도 상대 그리드에 테트로미노가 계속 떨어져야 공격/방어 스킬을
-            // 곧바로 확인할 수 있어서, 2인 로컬 모드가 아니어도 항상 Player2 보드를 시작합니다.
-            // (Player2_TetrisBlock 쪽에서 방향키 입력은 로컬 2인 모드가 아닐 때 무시하도록 막아둬서
-            // 내 그리드 조작과 겹치지 않습니다.)
-            Debug.Log("[StartGameMatch] 로컬 모드: player2startGame.StartGame() 호출 (상대 그리드 자동 낙하)");
-            player2startGame.StartGame();
+            if (PvEMode.IsActive)
+            {
+                // PvE도 로컬 테스트 세션을 사용하지만 상대 보드/조각은 필요하지 않습니다.
+                // 기존에 만들어진 2P 미리보기까지 정리해 보스 영역에 블록이 남지 않게 합니다.
+                player2startGame.ClearAllVisuals();
+                if (GamePlayer2 != null) GamePlayer2.SetActive(false);
+            }
+            else
+            {
+                // 캐릭터 스킬 테스트 중에도 상대 그리드에 테트로미노가 계속 떨어져야 공격/방어 스킬을
+                // 곧바로 확인할 수 있어서, 2인 로컬 모드가 아니어도 항상 Player2 보드를 시작합니다.
+                // (Player2_TetrisBlock 쪽에서 방향키 입력은 로컬 2인 모드가 아닐 때 무시하도록 막아둬서
+                // 내 그리드 조작과 겹치지 않습니다.)
+                Debug.Log("[StartGameMatch] 로컬 모드: player2startGame.StartGame() 호출 (상대 그리드 자동 낙하)");
+                player2startGame.StartGame();
+            }
         }
         else
         {
@@ -332,6 +372,7 @@ public class StartGameMatch : MonoBehaviour
         FindAnyObjectByType<Witch>()?.PreparePassiveForIntro();
         FindAnyObjectByType<Puppeteer>()?.PreparePassiveForIntro();
         FindAnyObjectByType<Ghost>()?.PreparePassiveForIntro();
+        FindAnyObjectByType<Dracula>()?.PreparePassiveForIntro();
         Debug.Log("[StartGameMatch] Passive presentation started before the 3-second countdown.");
     }
 
@@ -350,6 +391,7 @@ public class StartGameMatch : MonoBehaviour
         timeElapsed = 0f;
         lineController?.ResetMatchValues();
         FindAnyObjectByType<GameCharacter>()?.ResetForNewMatch();
+        Dracula.ResetPassiveState();
         OnlineManager.Instance?.Session?.ResetResultCache();
     }
 

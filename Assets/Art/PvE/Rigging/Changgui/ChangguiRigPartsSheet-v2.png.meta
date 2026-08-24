@@ -1,0 +1,442 @@
+fileFormatVersion: 2
+guid: 27db59f2399994ecfb053724b799b748
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -5174915626491535003
+    second: ChangguiRigPartsSheet-v2_0
+  - first:
+      213: -3684088339526237936
+    second: ChangguiRigPartsSheet-v2_1
+  - first:
+      213: -6143814581400972667
+    second: ChangguiRigPartsSheet-v2_2
+  - first:
+      213: 6200040910680367906
+    second: ChangguiRigPartsSheet-v2_3
+  - first:
+      213: -3752378991598544583
+    second: ChangguiRigPartsSheet-v2_4
+  - first:
+      213: -1703228344354412667
+    second: ChangguiRigPartsSheet-v2_5
+  - first:
+      213: -4247121731062963647
+    second: ChangguiRigPartsSheet-v2_6
+  - first:
+      213: -3350522195814903649
+    second: ChangguiRigPartsSheet-v2_7
+  - first:
+      213: 4921428774993664864
+    second: ChangguiRigPartsSheet-v2_8
+  - first:
+      213: -307648946120787123
+    second: ChangguiRigPartsSheet-v2_9
+  - first:
+      213: 3183068113405110402
+    second: ChangguiRigPartsSheet-v2_10
+  - first:
+      213: -1392722513429062120
+    second: ChangguiRigPartsSheet-v2_11
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 830
+        width: 386
+        height: 424
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 561aa54d7a10f28b0800000000000000
+      internalID: -5174915626491535003
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_1
+      rect:
+        serializedVersion: 2
+        x: 509
+        y: 829
+        width: 263
+        height: 390
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0114161ac2d7fdcc0800000000000000
+      internalID: -3684088339526237936
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_2
+      rect:
+        serializedVersion: 2
+        x: 920
+        y: 997
+        width: 76
+        height: 41
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 582dab58039ccbaa0800000000000000
+      internalID: -6143814581400972667
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_3
+      rect:
+        serializedVersion: 2
+        x: 939
+        y: 1036
+        width: 57
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2232ef9eb58fa0650800000000000000
+      internalID: 6200040910680367906
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_4
+      rect:
+        serializedVersion: 2
+        x: 1029
+        y: 997
+        width: 77
+        height: 40
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9395127203fdcebc0800000000000000
+      internalID: -3752378991598544583
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_5
+      rect:
+        serializedVersion: 2
+        x: 1031
+        y: 1034
+        width: 223
+        height: 220
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 587e06b48daec58e0800000000000000
+      internalID: -1703228344354412667
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_6
+      rect:
+        serializedVersion: 2
+        x: 73
+        y: 497
+        width: 209
+        height: 295
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 142662ea9413f05c0800000000000000
+      internalID: -4247121731062963647
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_7
+      rect:
+        serializedVersion: 2
+        x: 558
+        y: 480
+        width: 192
+        height: 314
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f90146290dd8081d0800000000000000
+      internalID: -3350522195814903649
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_8
+      rect:
+        serializedVersion: 2
+        x: 901
+        y: 465
+        width: 153
+        height: 330
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 06b12e0656d6c4440800000000000000
+      internalID: 4921428774993664864
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_9
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 290
+        height: 437
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d4b72fad9e20bbbf0800000000000000
+      internalID: -307648946120787123
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_10
+      rect:
+        serializedVersion: 2
+        x: 443
+        y: 44
+        width: 267
+        height: 403
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2886263a5978c2c20800000000000000
+      internalID: 3183068113405110402
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ChangguiRigPartsSheet-v2_11
+      rect:
+        serializedVersion: 2
+        x: 882
+        y: 0
+        width: 372
+        height: 431
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 81e1f54c04e0cace0800000000000000
+      internalID: -1392722513429062120
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      ChangguiRigPartsSheet-v2_0: -5174915626491535003
+      ChangguiRigPartsSheet-v2_1: -3684088339526237936
+      ChangguiRigPartsSheet-v2_10: 3183068113405110402
+      ChangguiRigPartsSheet-v2_11: -1392722513429062120
+      ChangguiRigPartsSheet-v2_2: -6143814581400972667
+      ChangguiRigPartsSheet-v2_3: 6200040910680367906
+      ChangguiRigPartsSheet-v2_4: -3752378991598544583
+      ChangguiRigPartsSheet-v2_5: -1703228344354412667
+      ChangguiRigPartsSheet-v2_6: -4247121731062963647
+      ChangguiRigPartsSheet-v2_7: -3350522195814903649
+      ChangguiRigPartsSheet-v2_8: 4921428774993664864
+      ChangguiRigPartsSheet-v2_9: -307648946120787123
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

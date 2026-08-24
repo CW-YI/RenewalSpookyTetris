@@ -15,11 +15,13 @@ public class GameCharacter : MonoBehaviour
     public bool player1_skill_4 = false;
     public bool player1_skill_6 = false;
     public bool player1_skill_2 = false;
+    public bool player1_skill_8 = false;
 
     #region skill gauge
     public Image player1_skillGauge_2;
     public Image player1_skillGauge_4;
     public Image player1_skillGauge_6;
+    public Image player1_skillGauge_8;
     #endregion
 
     #endregion
@@ -35,11 +37,13 @@ public class GameCharacter : MonoBehaviour
     public bool player2_skill_4 = false;
     public bool player2_skill_6 = false;
     public bool player2_skill_2 = false;
+    public bool player2_skill_8 = false;
 
     #region skill gauge
     public Image player2_skillGauge_2;
     public Image player2_skillGauge_4;
     public Image player2_skillGauge_6;
+    public Image player2_skillGauge_8;
     #endregion
 
     #endregion
@@ -120,13 +124,13 @@ public class GameCharacter : MonoBehaviour
 
         if ((LocalTwoPlayerMode.IsActive || OnlineManager.Instance.IsMasterClient) && !player1_hasUsedSpecialRecovery && (Player1_TetrisBlock.highestHeight > Player1_TetrisBlock.height * (2f / 3)))
         {
-            if (player1_skillGauge_4 == null && player1_skillGauge_6 == null && player1_skillGauge_2 == null) return;
+            if (player1_skillGauge_4 == null && player1_skillGauge_6 == null && player1_skillGauge_2 == null && player1_skillGauge_8 == null) return;
             Player1_On2Over3Filled_IncreaseSkillGauge();
             player1_hasUsedSpecialRecovery = true;
         }
         if ((LocalTwoPlayerMode.IsActive || !OnlineManager.Instance.IsMasterClient) && !player2_hasUsedSpecialRecovery && (Player2_TetrisBlock.highestHeight > Player2_TetrisBlock.height * (2f / 3)))
         {
-            if (player2_skillGauge_4 == null && player2_skillGauge_6 == null && player2_skillGauge_2 == null) return;
+            if (player2_skillGauge_4 == null && player2_skillGauge_6 == null && player2_skillGauge_2 == null && player2_skillGauge_8 == null) return;
             Player2_On2Over3Filled_IncreaseSkillGauge();
             player2_hasUsedSpecialRecovery = true;
             Debug.Log("HERE WE GO");
@@ -200,6 +204,7 @@ public class GameCharacter : MonoBehaviour
             if (player2_skillGauge_2 != null) player2_skillGauge_2.fillAmount = 0;
             if (player2_skillGauge_4 != null) player2_skillGauge_4.fillAmount = 0;
             if (player2_skillGauge_6 != null) player2_skillGauge_6.fillAmount = 0;
+            if (player2_skillGauge_8 != null) player2_skillGauge_8.fillAmount = 0;
             player2_currentSkillGauge = 0f;
         }
         #endregion
@@ -217,6 +222,7 @@ public class GameCharacter : MonoBehaviour
             if (player1_skillGauge_2 != null) player1_skillGauge_2.fillAmount = 0;
             if (player1_skillGauge_4 != null) player1_skillGauge_4.fillAmount = 0;
             if (player1_skillGauge_6 != null) player1_skillGauge_6.fillAmount = 0;
+            if (player1_skillGauge_8 != null) player1_skillGauge_8.fillAmount = 0;
             player1_currentSkillGauge = 0f;
         }
         #endregion
@@ -262,9 +268,11 @@ public class GameCharacter : MonoBehaviour
         if (player1_skillGauge_2 != null) player1_skillGauge_2.fillAmount = 0f;
         if (player1_skillGauge_4 != null) player1_skillGauge_4.fillAmount = 0f;
         if (player1_skillGauge_6 != null) player1_skillGauge_6.fillAmount = 0f;
+        if (player1_skillGauge_8 != null) player1_skillGauge_8.fillAmount = 0f;
         if (player2_skillGauge_2 != null) player2_skillGauge_2.fillAmount = 0f;
         if (player2_skillGauge_4 != null) player2_skillGauge_4.fillAmount = 0f;
         if (player2_skillGauge_6 != null) player2_skillGauge_6.fillAmount = 0f;
+        if (player2_skillGauge_8 != null) player2_skillGauge_8.fillAmount = 0f;
     }
 
     public void ConsumeSkillGauge(int player)
@@ -274,9 +282,11 @@ public class GameCharacter : MonoBehaviour
         if (player == 1 && player1_skillGauge_2 != null) player1_skillGauge_2.fillAmount = 0f;
         if (player == 1 && player1_skillGauge_4 != null) player1_skillGauge_4.fillAmount = 0f;
         if (player == 1 && player1_skillGauge_6 != null) player1_skillGauge_6.fillAmount = 0f;
+        if (player == 1 && player1_skillGauge_8 != null) player1_skillGauge_8.fillAmount = 0f;
         if (player == 2 && player2_skillGauge_2 != null) player2_skillGauge_2.fillAmount = 0f;
         if (player == 2 && player2_skillGauge_4 != null) player2_skillGauge_4.fillAmount = 0f;
         if (player == 2 && player2_skillGauge_6 != null) player2_skillGauge_6.fillAmount = 0f;
+        if (player == 2 && player2_skillGauge_8 != null) player2_skillGauge_8.fillAmount = 0f;
     }
 
     public void ConfigureSkill(int player, float maxGauge, int gaugeSlot)
@@ -287,6 +297,7 @@ public class GameCharacter : MonoBehaviour
             player1_skill_2 = gaugeSlot == 2;
             player1_skill_4 = gaugeSlot == 4;
             player1_skill_6 = gaugeSlot == 6;
+            player1_skill_8 = gaugeSlot == 8;
         }
         else
         {
@@ -294,6 +305,7 @@ public class GameCharacter : MonoBehaviour
             player2_skill_2 = gaugeSlot == 2;
             player2_skill_4 = gaugeSlot == 4;
             player2_skill_6 = gaugeSlot == 6;
+            player2_skill_8 = gaugeSlot == 8;
         }
         ConsumeSkillGauge(player);
     }
@@ -332,12 +344,14 @@ public class GameCharacter : MonoBehaviour
             if (player1_skill_2) return player1_skillGauge_2;
             if (player1_skill_4) return player1_skillGauge_4;
             if (player1_skill_6) return player1_skillGauge_6;
+            if (player1_skill_8) return player1_skillGauge_8;
         }
         else
         {
             if (player2_skill_2) return player2_skillGauge_2;
             if (player2_skill_4) return player2_skillGauge_4;
             if (player2_skill_6) return player2_skillGauge_6;
+            if (player2_skill_8) return player2_skillGauge_8;
         }
         return null;
     }
@@ -375,6 +389,10 @@ public class GameCharacter : MonoBehaviour
         else if (player1_skill_6 && player1_skillGauge_6 != null)
         {
             player1_skillGauge_6.fillAmount = Mathf.Clamp01(player1_currentSkillGauge / player1_maxSkillGauge);
+        }
+        else if (player1_skill_8 && player1_skillGauge_8 != null)
+        {
+            player1_skillGauge_8.fillAmount = Mathf.Clamp01(player1_currentSkillGauge / player1_maxSkillGauge);
         }
         else if (player1_skill_2 && player1_skillGauge_2 != null)
         {
@@ -421,6 +439,10 @@ public class GameCharacter : MonoBehaviour
         else if (player2_skill_6 && player2_skillGauge_6 != null)
         {
             player2_skillGauge_6.fillAmount = Mathf.Clamp01(player2_currentSkillGauge / player2_maxSkillGauge);
+        }
+        else if (player2_skill_8 && player2_skillGauge_8 != null)
+        {
+            player2_skillGauge_8.fillAmount = Mathf.Clamp01(player2_currentSkillGauge / player2_maxSkillGauge);
         }
 
         else if (player2_skill_2 && player2_skillGauge_2 != null)
