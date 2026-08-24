@@ -11,6 +11,8 @@ public class StartGameMatch : MonoBehaviour
     private int[] characterGauges = { 2, 4, 4, 6, 6, 8, 2, 4 };
     private static readonly Vector2 DefaultVsIllustrationSize = new Vector2(1900f, 1100f);
     private static readonly Vector2 DraculaVsIllustrationSize = new Vector2(1425f, 825f);
+    private static readonly Vector3 DefaultCharacterNameScale = new Vector3(1.68f, 2.4f, 2.4f);
+    private static readonly Vector3 DraculaCharacterNameScale = DefaultCharacterNameScale * 0.8f;
 
     #region ReadyForStart
     [SerializeField] private Image player1CharacterImage;
@@ -160,6 +162,7 @@ public class StartGameMatch : MonoBehaviour
         player1characterIndex = Array.IndexOf(characterNames, player1NickName);
         player1CharacterImage.sprite = characterfaceImages[player1characterIndex];
         player1CharacterName.sprite = characterTextImages[player1characterIndex];
+        player1CharacterName.rectTransform.localScale = characterNames[player1characterIndex] == "Dracula" ? DraculaCharacterNameScale : DefaultCharacterNameScale;
         VsPlayer1.sprite = characterImages[player1characterIndex];
         VsPlayer1.rectTransform.sizeDelta = characterNames[player1characterIndex] == "Dracula" ? DraculaVsIllustrationSize : DefaultVsIllustrationSize;
 
@@ -180,6 +183,7 @@ public class StartGameMatch : MonoBehaviour
         player2characterIndex = Array.IndexOf(characterNames, player2NickName);
         player2CharacterImage.sprite = characterfaceImages[player2characterIndex];
         player2CharacterName.sprite = characterTextImages[player2characterIndex];
+        player2CharacterName.rectTransform.localScale = characterNames[player2characterIndex] == "Dracula" ? DraculaCharacterNameScale : DefaultCharacterNameScale;
         VsPlayer2.sprite = characterImages[player2characterIndex];
         VsPlayer2.rectTransform.sizeDelta = characterNames[player2characterIndex] == "Dracula" ? DraculaVsIllustrationSize : DefaultVsIllustrationSize;
 
