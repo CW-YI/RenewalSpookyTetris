@@ -149,6 +149,18 @@ public class SessionSync : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Witch_ActiveSweep(int player, int blockedRows) => OnWitchActiveSweep?.Invoke(player, blockedRows);
     #endregion
 
+    #region 캐릭터: Dracula
+    public event Action OnDraculaSetBoolAsTrueP1;
+    public event Action OnDraculaSetBoolAsTrueP2;
+    public event Action<int, int> OnDraculaUseSkill;
+    public event Action<int> OnDraculaPassiveTriggered;
+
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Dracula_SetBoolAsTrueP1() => OnDraculaSetBoolAsTrueP1?.Invoke();
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Dracula_SetBoolAsTrueP2() => OnDraculaSetBoolAsTrueP2?.Invoke();
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Dracula_UseSkill(int player, int targetRow) => OnDraculaUseSkill?.Invoke(player, targetRow);
+    [Rpc(RpcSources.All, RpcTargets.All)] public void RPC_Dracula_PassiveTriggered(int player) => OnDraculaPassiveTriggered?.Invoke(player);
+    #endregion
+
     #region 캐릭터 선택 (SelectCharacter)
     public event Action OnSelectCharStartRequested;
     public event Action<int> OnSelectCharPlayer1Selected;

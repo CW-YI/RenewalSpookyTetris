@@ -36,10 +36,10 @@ public class SelectCharacter : MonoBehaviour
     private string[] characterActiveInfo = { "쓰레기 줄을 1줄 제거할 때마다 방어 게이지가 0.5 상승합니다. 방어 게이지는 최대 6까지 저장 가능합니다. 액티브 스킬 사용 시 방어 게이지를 모두 소모하여 방어 게이지 1당 피격 게이지를 1만큼 상쇄합니다.",
                                             "현재 선택된 블록을 분해하여 게임 판 가장 아래에서부터 빈 공간 4칸에 각각 채워 넣습니다.",
                                             "상대가 조작 중인 블록을 빼앗아 게임 판 위쪽에 방해 블록으로 고정합니다. 방해 블록은 상대가 블록을 3번 놓으면 사라집니다.",
-                                            "상대방이 마지막으로 한 번에 제거한 줄 수만큼 상대에게 쓰레기 줄을 보냅니다." , 
+                                            "상대방이 마지막으로 한 번에 제거한 줄 수만큼 상대에게 쓰레기 줄을 보냅니다." ,
                                             "Comming Soon",
+                                            "자신의 쓰레기 줄 중에서 가장 아래에 있는 쓰레기 줄을 1줄 제거하고, 상대의 게임 판에 영구적인 쓰레기 줄을 1줄 생성합니다.",
                                             "Comming Soon",
-                                            "Comming Soon", 
                                             "랜덤으로 선택된 캐릭터의 액티브 스킬을 가집니다."
                                             };
 
@@ -48,7 +48,7 @@ public class SelectCharacter : MonoBehaviour
                                              "게임 판의 크기가 가로 8줄 x 세로 16줄 크기로 작아집니다.",
                                              "상대방이 마지막으로 한 번에 제거한 줄 수와 같은 수의 줄을 제거할 경우 상대에게 보내는 쓰레기 줄을 1줄 추가합니다.",
                                              "Comming Soon",
-                                             "Comming Soon",
+                                             "최초 1회 게임 오버 조건이 되었을 때 게임 오버가 되지 않고 맨 위에서부터 4줄의 블록을 모두 제거합니다.",
                                              "Comming Soon",
                                              "랜덤으로 선택된 캐릭터의 패시브 스킬을 가집니다."
                                              };
@@ -543,8 +543,11 @@ public class SelectCharacter : MonoBehaviour
 
     private bool IsRandomSelection(string characterName)
     {
-        return characterName == "Random" || characterName == "Zombie" ||
-               characterName == "Goblin" || characterName == "Dracula";
+        if (characterName == "Random" || characterName == "Zombie" || characterName == "Goblin") return true;
+        // 드라큘라는 온라인/오프라인 대전에서는 구현되어 있지만 보스 스테이지(PvE)에는 아직 없으므로,
+        // PvE에서 선택된 경우에만 다른 캐릭터로 무작위 대체한다.
+        if (characterName == "Dracula") return PvEMode.IsActive;
+        return false;
     }
 
     private int ArrayIndexOfCharacter(string characterName)

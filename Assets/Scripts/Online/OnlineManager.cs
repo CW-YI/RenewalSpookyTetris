@@ -32,7 +32,7 @@ public class OnlineManager : MonoBehaviour, INetworkRunnerCallbacks
 {
     // 로컬 테스트 시작 시 SelectCharacter 씬을 거치지 않고 바로 이 캐릭터로 스킬을 테스트하기 위한 목록입니다.
     // StartGameMatch.characterNames와 이름이 정확히 일치해야 합니다.
-    public enum TestCharacter { Witch, Puppeteer, Mummy, Ghost, Random }
+    public enum TestCharacter { Witch, Puppeteer, Mummy, Ghost, Random, Dracula }
 
     public static OnlineManager Instance { get; private set; }
 
