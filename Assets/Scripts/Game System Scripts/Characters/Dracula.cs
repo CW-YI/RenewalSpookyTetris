@@ -16,12 +16,16 @@ public class Dracula : MonoBehaviour
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
     private SessionSync subscribedSession;
     private bool initialized;
+    private DraculaBatSkillVFX skillVfx;
 
     private static bool player1PassiveUsed;
     private static bool player2PassiveUsed;
 
     private void Awake()
     {
+        skillVfx = GetComponent<DraculaBatSkillVFX>();
+        if (skillVfx == null) skillVfx = gameObject.AddComponent<DraculaBatSkillVFX>();
+
         gameCharacter.player1_currentSkillGauge = 0f;
         gameCharacter.player2_currentSkillGauge = 0f;
         SceneManager.sceneLoaded += OnSceneLoaded;
@@ -183,16 +187,51 @@ public class Dracula : MonoBehaviour
     private void HandleUseSkill(int player, int targetRow)
     {
         int opponent = player == 1 ? 2 : 1;
-        RemoveGarbageRow(player, targetRow);
         if (pvpLineController == null) pvpLineController = FindAnyObjectByType<PvPLineController>();
-        // 상대 판에는 빈 칸 없이 완전히 채워진 영구 쓰레기 줄을 생성한다 (일반 공격 쓰레기 줄과 구분).
-        pvpLineController?.ApplyFullGarbageRow(opponent);
+
+        List<Vector3> sourcePositions = CollectRowPositions(player, targetRow);
+        List<Vector3> targetPositions = CollectFullRowLandingPositions(opponent);
         gameCharacter.ConsumeSkillGauge(player);
 
         Animator animator = player == 1 ? animator_p1 : animator_p2;
         if (animator != null) animator.SetTrigger("Attack");
-        CharacterSkillCameraImpact.Play(player, DraculaImpactColor, 0.6f, showBorder: false, showFlash: false);
-        CharacterSkillCameraImpact.Play(opponent, DraculaImpactColor, 0.5f, showBorder: false, showFlash: false);
+
+        // 자신의 쓰레기 줄이 박쥐떼로 흩어져 상대 판으로 날아간 뒤 그 자리에서 다시 줄로 뭉치는 연출.
+        // 실제 그리드 변경(줄 제거/생성)은 연출 타이밍에 맞춰 콜백으로 호출된다.
+        skillVfx.PlayActive(
+            player,
+            opponent,
+            sourcePositions,
+            targetPositions,
+            () => RemoveGarbageRow(player, targetRow),
+            () =>
+            {
+                // 상대 판에는 빈 칸 없이 완전히 채워진 영구 쓰레기 줄을 생성한다 (일반 공격 쓰레기 줄과 구분).
+                pvpLineController?.ApplyFullGarbageRow(opponent);
+            });
+    }
+
+    private static List<Vector3> CollectRowPositions(int player, int row)
+    {
+        Transform[,] grid = player == 1 ? Player1_TetrisBlock.grid_1 : Player2_TetrisBlock.grid_2;
+        int left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
+        int right = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
+        List<Vector3> positions = new List<Vector3>();
+        if (grid == null || row < 0) return positions;
+
+        for (int x = left; x <= right; x++)
+            if (grid[x, row] != null) positions.Add(grid[x, row].position);
+        return positions;
+    }
+
+    private static List<Vector3> CollectFullRowLandingPositions(int player)
+    {
+        int left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
+        int right = player == 1 ? Player1_TetrisBlock.width : Player2_TetrisBlock.width;
+        int bottom = player == 1 ? Player1_TetrisBlock.bottomHeight : Player2_TetrisBlock.bottomHeight;
+        List<Vector3> positions = new List<Vector3>();
+        for (int x = left; x <= right; x++) positions.Add(new Vector3(x, bottom, 0f));
+        return positions;
     }
 
     private static int FindBottomGarbageRow(int player)

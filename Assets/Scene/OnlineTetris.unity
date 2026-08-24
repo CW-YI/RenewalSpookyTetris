@@ -5482,7 +5482,7 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 7d808ab0b0895bb4cadcb5f06e659eb1, type: 3}
   - {fileID: 21300000, guid: 42c9138dbbba9cc4593982ba6d8619b8, type: 3}
   - {fileID: 21300000, guid: 1594e9f7f7aaf7c42b31ac873db6e17b, type: 3}
-  - {fileID: 21300000, guid: 94da9c9a5a83e604289dc3c70e8b9391, type: 3}
+  - {fileID: -8483583767376201465, guid: 731b73d84a68eae4abfae1dbcf49ab7d, type: 3}
   - {fileID: 21300000, guid: 0049abe646f73654b8afd10756d4cba7, type: 3}
   - {fileID: 21300000, guid: 069bc6b91dcdb354aace7eb94f60bdec, type: 3}
   player1characterSD:
@@ -9078,7 +9078,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::OnlineManager
   autoStartLocalTestOnPlay: 1
-  localTestCharacter: 1
+  localTestCharacter: 5
   sessionSyncPrefab:
     RawGuidValue: 9f8904049fa33dc41aba5b8c146653b5
   isReadyToStart: 0
@@ -12076,6 +12076,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2002884741}
   - component: {fileID: 2002884742}
+  - component: {fileID: 2002884743}
   m_Layer: 0
   m_Name: Dracula
   m_TagString: Untagged
@@ -12113,6 +12114,22 @@ MonoBehaviour:
   gameCharacter: {fileID: 1822916217}
   animator_p1: {fileID: 0}
   animator_p2: {fileID: 0}
+--- !u!114 &2002884743
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2002884740}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63c26ba8a17e6d8449b6f2b7a01bd1ce, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  batSprites:
+  - {fileID: 2690748404400343338, guid: e7252983eba60d54db0740fd5f207f11, type: 3}
+  - {fileID: 5244606870857449109, guid: e7252983eba60d54db0740fd5f207f11, type: 3}
+  - {fileID: 3177523711765435411, guid: e7252983eba60d54db0740fd5f207f11, type: 3}
 --- !u!1 &2006333031
 GameObject:
   m_ObjectHideFlags: 0
