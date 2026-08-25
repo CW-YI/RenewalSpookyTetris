@@ -157,6 +157,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private const float DokkaebiGarbageIntervalMultiplier = 0.8f;
     private const float BossGarbageInterval = 18f;
     private const float EnragedBossGarbageInterval = 17f;
+    private const string GhostReflectProjectilePath = "PvE/Effects/GhostReflectProjectile";
 
     private int stageIndex;
     private int currentHp;
@@ -215,6 +216,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private GameObject hardDropMagicWorldRoot;
     private GameObject hardDropMagicGhost;
     private Sprite runtimeWhiteSprite;
+    private Sprite ghostReflectProjectileSprite;
 
     private PvPLineController lineController;
     private Player1_TetrominoSpawner playerSpawner;
@@ -1341,8 +1343,116 @@ public sealed class PvEPrototypeController : MonoBehaviour
     {
         if (!IsBattleActive || lastMonsterAttackPower <= 0) return false;
         int reflectedPower = lastMonsterAttackPower;
+        PlayGhostReflectProjectile();
         ApplyDamage(CalculateLineDamage(reflectedPower), 0, $"유령 거울 반격(위력 {reflectedPower})");
         return true;
+    }
+
+    private void PlayGhostReflectProjectile()
+    {
+        if (ghostReflectProjectileSprite == null)
+            ghostReflectProjectileSprite = Resources.Load<Sprite>(GhostReflectProjectilePath);
+        if (ghostReflectProjectileSprite == null) return;
+
+        StartCoroutine(GhostReflectProjectileRoutine(ghostReflectProjectileSprite));
+    }
+
+    private IEnumerator GhostReflectProjectileRoutine(Sprite projectileSprite)
+    {
+        GameObject projectile = new GameObject("PvE Ghost Reflect Projectile");
+        SpriteRenderer renderer = projectile.AddComponent<SpriteRenderer>();
+        renderer.sprite = projectileSprite;
+        renderer.sortingOrder = 1000;
+
+        Vector3 start = GetGhostReflectStartPoint();
+        Vector3 target = activeMonsterRig != null
+            ? GetMonsterFaceFocusPoint(activeMonsterRig)
+            : new Vector3(34f, 11f, 0f);
+        start.z = -1f;
+        target.z = -1f;
+
+        float fullScale = 6f / Mathf.Max(0.01f, projectileSprite.bounds.size.y);
+        Vector3 control = Vector3.Lerp(start, target, 0.5f) + Vector3.up * 3.2f;
+        const float flightDuration = 0.72f;
+        float elapsed = 0f;
+
+        projectile.transform.position = start;
+        projectile.transform.localScale = Vector3.one * fullScale * 0.55f;
+
+        while (elapsed < flightDuration && projectile != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / flightDuration);
+            float eased = 1f - Mathf.Pow(1f - t, 3f);
+            Vector3 firstLeg = Vector3.Lerp(start, control, eased);
+            Vector3 secondLeg = Vector3.Lerp(control, target, eased);
+
+            projectile.transform.position = Vector3.Lerp(firstLeg, secondLeg, eased)
+                + Vector3.up * Mathf.Sin(t * Mathf.PI * 4f) * 0.12f;
+            projectile.transform.localScale = Vector3.one * fullScale * Mathf.Lerp(0.55f, 1f, eased);
+            projectile.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * Mathf.PI * 3f) * 8f);
+            renderer.color = Color.Lerp(new Color(0.62f, 0.92f, 1f, 0.82f), Color.white, eased);
+            yield return null;
+        }
+
+        if (projectile == null) yield break;
+        projectile.transform.position = target;
+
+        const float impactDuration = 0.2f;
+        elapsed = 0f;
+        while (elapsed < impactDuration && projectile != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / impactDuration);
+            projectile.transform.localScale = Vector3.one * fullScale * Mathf.Lerp(1f, 1.45f, t);
+            Color color = Color.Lerp(Color.white, new Color(0.4f, 1f, 0.95f, 0f), t);
+            renderer.color = color;
+            yield return null;
+        }
+
+        if (projectile != null) Destroy(projectile);
+    }
+
+    private Vector3 GetGhostReflectStartPoint()
+    {
+        if (lineController != null
+            && lineController.Player1SDAnim != null
+            && lineController.player1Index >= 0
+            && lineController.player1Index < lineController.Player1SDAnim.Length)
+        {
+            Animator playerAnimator = lineController.Player1SDAnim[lineController.player1Index];
+            if (playerAnimator != null)
+            {
+                SpriteRenderer[] renderers = playerAnimator.GetComponentsInChildren<SpriteRenderer>(true);
+                bool hasBounds = false;
+                Bounds bounds = default;
+                foreach (SpriteRenderer spriteRenderer in renderers)
+                {
+                    if (spriteRenderer == null || spriteRenderer.sprite == null) continue;
+                    if (!hasBounds)
+                    {
+                        bounds = spriteRenderer.bounds;
+                        hasBounds = true;
+                    }
+                    else
+                    {
+                        bounds.Encapsulate(spriteRenderer.bounds);
+                    }
+                }
+
+                if (hasBounds)
+                    return new Vector3(bounds.max.x + 0.8f, bounds.center.y + 0.5f, 0f);
+            }
+        }
+
+        Camera camera = Camera.main;
+        if (camera != null)
+        {
+            float distance = Mathf.Abs(camera.transform.position.z);
+            return camera.ViewportToWorldPoint(new Vector3(0.28f, 0.42f, distance));
+        }
+
+        return new Vector3(14f, 8f, 0f);
     }
 
     public bool TriggerWitchGrandPurification()
