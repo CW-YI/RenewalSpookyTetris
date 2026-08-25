@@ -211,8 +211,10 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private Canvas overlayCanvas;
     private Image monsterPortrait;
     private Sprite changguiSprite;
+    private Sprite changguiVersusSprite;
     private Sprite dokkaebiVersusSprite;
     private Sprite gumihoVersusSprite;
+    private Sprite jangsanbeomVersusSprite;
     private GameObject activeMonsterRig;
     private Animator activeMonsterAnimator;
     private Coroutine monsterAnimationCoroutine;
@@ -519,7 +521,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         else if (index == 3)
         {
             resourcePath = "PvE/MonsterRigs/Jangsanbeom/jangsanbeom_rig_unity";
-            controllerPath = "PvE/MonsterRigs/Jangsanbeom/jangsanbeom_animator";
+            controllerPath = "PvE/MonsterRigs/Jangsanbeom/jangsanbeom_rig_unity";
             idleState = "jangsanbeom_idle";
             activeJangsanbeomIdleState = idleState;
         }
@@ -970,6 +972,57 @@ public sealed class PvEPrototypeController : MonoBehaviour
         monsterAnimationCoroutine = null;
     }
 
+    // 도깨비/창귀/구미호 패턴(디버프, NEXT 교란)이 완전히 끝났을 때만 호출된다.
+    // AdvancePlayerDebuffAfterPiece / ConsumeRandomizedSpawn에서 지속시간이 0이 되는 시점에 확인한다.
+    private void TryReturnJangsanbeomToBaseIdle()
+    {
+        if (stageIndex != 3 || activeMonsterAnimator == null) return;
+        if (HasOngoingMonsterSkillEffect) return;
+        if (string.IsNullOrEmpty(activeJangsanbeomIdleState) || activeJangsanbeomIdleState == "jangsanbeom_idle") return;
+
+        GetJangsanbeomReturnState(activeJangsanbeomIdleState, out string returnState, out float returnDuration);
+        if (string.IsNullOrEmpty(returnState)) return;
+
+        if (monsterAnimationCoroutine != null) StopCoroutine(monsterAnimationCoroutine);
+        monsterAnimationCoroutine = StartCoroutine(PlayJangsanbeomReturnSequence(activeMonsterAnimator, returnState, returnDuration));
+        activeJangsanbeomIdleState = "jangsanbeom_idle";
+    }
+
+    private static void GetJangsanbeomReturnState(string idleState, out string returnState, out float returnDuration)
+    {
+        switch (idleState)
+        {
+            case "jangsanbeom_idle_dokkaebi":
+                returnState = "jangsanbeom_dokkaebi_return";
+                returnDuration = 0.77f;
+                break;
+
+            case "jangsanbeom_idle_changgui":
+                returnState = "jangsanbeom_changgui_return";
+                returnDuration = 0.77f;
+                break;
+
+            case "jangsanbeom_idle_gumiho":
+                returnState = "jangsanbeom_gumiho_return";
+                returnDuration = 0.84f;
+                break;
+
+            default:
+                returnState = null;
+                returnDuration = 0f;
+                break;
+        }
+    }
+
+    private IEnumerator PlayJangsanbeomReturnSequence(Animator expectedAnimator, string returnState, float returnDuration)
+    {
+        expectedAnimator.Play(returnState, 0, 0f);
+        yield return new WaitForSeconds(returnDuration);
+        if (expectedAnimator != null && expectedAnimator == activeMonsterAnimator)
+            expectedAnimator.Play("jangsanbeom_idle", 0, 0f);
+        monsterAnimationCoroutine = null;
+    }
+
     private void QueuePlayerDebuff(PlayerDebuff debuff, int placements)
     {
         if (!IsBattleActive || debuff == PlayerDebuff.None || placements <= 0) return;
@@ -1000,6 +1053,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
             pendingDebuffPlacements = 0;
             ShowMessage($"{GetDebuffName(activeDebuff)} 발동! {activeDebuffPlacementsRemaining}블록 지속");
         }
+
+        TryReturnJangsanbeomToBaseIdle();
     }
 
     private void ClearPlayerDebuffs()
@@ -1141,6 +1196,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
     {
         if (!IsBattleActive || randomizedSpawnsRemaining <= 0) return false;
         randomizedSpawnsRemaining--;
+        if (randomizedSpawnsRemaining <= 0) TryReturnJangsanbeomToBaseIdle();
         RefreshUi();
         return true;
     }
@@ -1343,13 +1399,12 @@ public sealed class PvEPrototypeController : MonoBehaviour
     {
         if (startGameMatch == null || startGameMatch.VsPlayer2object == null) return;
 
-        bool useStaticOpponentImage = activeMonsterRig == null;
+        Sprite opponentSprite = LoadVersusMonsterSprite(stageIndex);
+        bool useStaticOpponentImage = opponentSprite != null;
         startGameMatch.VsPlayer2object.SetActive(useStaticOpponentImage);
         if (activeMonsterRig != null) activeMonsterRig.SetActive(!useStaticOpponentImage);
         if (!useStaticOpponentImage || startGameMatch.VsPlayer2 == null) return;
 
-        Sprite opponentSprite = LoadChangguiSprite();
-        if (opponentSprite == null) return;
         startGameMatch.VsPlayer2.sprite = opponentSprite;
         startGameMatch.VsPlayer2.preserveAspect = true;
         startGameMatch.VsPlayer2.color = Color.white;
@@ -1420,8 +1475,9 @@ public sealed class PvEPrototypeController : MonoBehaviour
         switch (index)
         {
             case 0:
-                // 창귀는 전투와 VS 화면 모두 새 애니메이션 리그를 그대로 사용한다.
-                return null;
+                if (changguiVersusSprite == null)
+                    changguiVersusSprite = Resources.Load<Sprite>("PvE/Monsters/ChangguiVS");
+                return changguiVersusSprite;
             case 1:
                 if (dokkaebiVersusSprite == null)
                     dokkaebiVersusSprite = Resources.Load<Sprite>("PvE/Monsters/DokkaebiVS");
@@ -1430,6 +1486,10 @@ public sealed class PvEPrototypeController : MonoBehaviour
                 if (gumihoVersusSprite == null)
                     gumihoVersusSprite = Resources.Load<Sprite>("PvE/Monsters/GumihoVS");
                 return gumihoVersusSprite;
+            case 3:
+                if (jangsanbeomVersusSprite == null)
+                    jangsanbeomVersusSprite = Resources.Load<Sprite>("PvE/Monsters/JangsanbeomVS");
+                return jangsanbeomVersusSprite;
             default:
                 return null;
         }

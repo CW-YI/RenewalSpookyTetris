@@ -625,5 +625,44 @@ public class SelectCharacter : MonoBehaviour
             GameObject target = GameObject.Find(objectName);
             if (target != null) target.SetActive(false);
         }
+
+        DisableDraculaForPvE();
+    }
+
+    // 드라큘라는 보스 스테이지(PvE)에는 아직 구현되어 있지 않으므로 선택 버튼을 잠근다.
+    // 클릭/호버 확대를 막고, 버튼 모양 그대로 회색 오버레이를 덮어 비활성 상태임을 알린다.
+    private void DisableDraculaForPvE()
+    {
+        int draculaIndex = ArrayIndexOfCharacter("Dracula");
+        if (draculaIndex < 0 || draculaIndex >= characterButtons.Length) return;
+
+        Button draculaButton = characterButtons[draculaIndex];
+        if (draculaButton == null) return;
+
+        draculaButton.interactable = false;
+
+        LobbyButtonMotion motion = draculaButton.GetComponent<LobbyButtonMotion>();
+        if (motion != null) motion.enabled = false;
+
+        Image sourceImage = draculaButton.GetComponent<Image>();
+        if (sourceImage == null) return;
+
+        GameObject overlay = new GameObject("DraculaDisabledOverlay", typeof(RectTransform), typeof(Image));
+        overlay.transform.SetParent(draculaButton.transform, false);
+
+        RectTransform overlayRect = (RectTransform)overlay.transform;
+        overlayRect.anchorMin = Vector2.zero;
+        overlayRect.anchorMax = Vector2.one;
+        overlayRect.offsetMin = Vector2.zero;
+        overlayRect.offsetMax = Vector2.zero;
+
+        Image overlayImage = overlay.GetComponent<Image>();
+        overlayImage.sprite = sourceImage.sprite;
+        overlayImage.type = sourceImage.type;
+        overlayImage.preserveAspect = sourceImage.preserveAspect;
+        overlayImage.color = new Color(0.3f, 0.3f, 0.3f, 0.85f);
+        overlayImage.raycastTarget = true;
+
+        overlay.transform.SetAsLastSibling();
     }
 }

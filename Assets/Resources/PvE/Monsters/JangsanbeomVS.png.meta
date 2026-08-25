@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 50677f6077a7148bf8c35283899721e9
+guid: 91d6870ee2d349244afad6c926f41b82
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -4710503436606431831
-    second: Changgui_0
+      213: 5694757683040218512
+    second: Jangsanbeom_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -96,30 +96,17 @@ TextureImporter:
     ignorePlatformSupport: 0
     androidETC2FallbackOverride: 0
     forceMaximumCompressionQuality_BC6H_BC7: 0
-  - serializedVersion: 4
-    buildTarget: Android
-    maxTextureSize: 2048
-    resizeAlgorithm: 0
-    textureFormat: -1
-    textureCompression: 1
-    compressionQuality: 50
-    crunchedCompression: 0
-    allowsAlphaSplitting: 0
-    overridden: 0
-    ignorePlatformSupport: 0
-    androidETC2FallbackOverride: 0
-    forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Changgui_0
+      name: Jangsanbeom_0
       rect:
         serializedVersion: 2
-        x: 0
-        y: 0
-        width: 1254
-        height: 1157
+        x: 111
+        y: 108
+        width: 802
+        height: 1281
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -128,8 +115,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 9ad11dbe41ee0aeb0800000000000000
-      internalID: -4710503436606431831
+      spriteID: 09de98bc0f7d70f40800000000000000
+      internalID: 5694757683040218512
       vertices: []
       indices: 
       edges: []
@@ -148,7 +135,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      Changgui_0: -4710503436606431831
+      Jangsanbeom_0: 5694757683040218512
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

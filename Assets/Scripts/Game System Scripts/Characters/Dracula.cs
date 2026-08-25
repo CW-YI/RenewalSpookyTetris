@@ -33,6 +33,11 @@ public class Dracula : MonoBehaviour
     void Start()
     {
         pvpLineController = FindAnyObjectByType<PvPLineController>();
+
+        PvPLineController.OnGarbageLinesAddedToPlayer1 += HandleDamageP1;
+        PvPLineController.OnGarbageLinesAddedToPlayer2 += HandleDamageP2;
+        Player1_TetrisBlock.OnGameOver += HandlePlayer1GameOver;
+        Player2_TetrisBlock.OnGameOver += HandlePlayer2GameOver;
     }
 
     private void OnEnable()
@@ -72,11 +77,23 @@ public class Dracula : MonoBehaviour
     private void OnDestroy()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        PvPLineController.OnGarbageLinesAddedToPlayer1 -= HandleDamageP1;
+        PvPLineController.OnGarbageLinesAddedToPlayer2 -= HandleDamageP2;
+        Player1_TetrisBlock.OnGameOver -= HandlePlayer1GameOver;
+        Player2_TetrisBlock.OnGameOver -= HandlePlayer2GameOver;
         gameCharacter.player1_skill_8 = false;
         gameCharacter.player2_skill_8 = false;
         gameCharacter.player1_currentSkillGauge = 0f;
         gameCharacter.player2_currentSkillGauge = 0f;
     }
+
+    // 쓰레기 줄을 받아 판이 실제로 밀려 올라간 시점(줄 수 무관 1회)에 피격 모션을 재생한다.
+    private void HandleDamageP1(int numberOfLines) { if (animator_p1 != null) animator_p1.SetTrigger("Damage"); }
+    private void HandleDamageP2(int numberOfLines) { if (animator_p2 != null) animator_p2.SetTrigger("Damage"); }
+
+    // Player1이 게임오버되면 Player2가 승리, 그 반대도 마찬가지다.
+    private void HandlePlayer1GameOver() { if (animator_p2 != null) animator_p2.SetTrigger("Win"); }
+    private void HandlePlayer2GameOver() { if (animator_p1 != null) animator_p1.SetTrigger("Win"); }
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
