@@ -59,7 +59,8 @@ public class PuppeteerSkillVFX : MonoBehaviour
         Vector3[] sources,
         Vector3[] destinations,
         System.Func<IEnumerator> onComplete = null,
-        System.Action onFinished = null)
+        System.Action onFinished = null,
+        System.Action<int> onBlockRevealed = null)
     {
         CancelActiveRoutine();
 
@@ -70,7 +71,7 @@ public class PuppeteerSkillVFX : MonoBehaviour
             return;
         }
         activeBatch = new List<GameObject>();
-        activeRoutineHandle = StartCoroutine(ActiveRoutine(player, character, blocks, sources, destinations, onComplete, onFinished, activeBatch));
+        activeRoutineHandle = StartCoroutine(ActiveRoutine(player, character, blocks, sources, destinations, onComplete, onFinished, onBlockRevealed, activeBatch));
     }
 
     // 이전 액티브 연출이 아직 안 끝났으면(코루틴이 중간에 끊긴 채로 남아있으면) 강제로 멈추고
@@ -103,6 +104,7 @@ public class PuppeteerSkillVFX : MonoBehaviour
         Vector3[] destinations,
         System.Func<IEnumerator> onComplete,
         System.Action onFinished,
+        System.Action<int> onBlockRevealed,
         List<GameObject> batch)
     {
         StartCoroutine(EmphasizeCharacter(character, 0.72f, true));
@@ -236,6 +238,7 @@ public class PuppeteerSkillVFX : MonoBehaviour
             }
 
             RestoreBlock(visual);
+            onBlockRevealed?.Invoke(i);
             StartCoroutine(LandingPulse(visual.block));
             // 카메라 흔들림/화면 플래시는 유지하되, 화면 테두리에 빨갛게 뜨는 보더 액센트는 끈다.
             CharacterSkillCameraImpact.Play(player, ThreadRed, 0.75f, showBorder: false);

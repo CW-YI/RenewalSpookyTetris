@@ -130,8 +130,10 @@ public class Player2_TetrisBlock : TetrisBlock
             {
                 if (!isGameOver)
                 {
-                    // TryConsumePassive가 true를 반환하면 이 조각(gameObject) 정리까지 이미 예약된 상태다.
-                    // 새 조각은 박쥐 연출이 끝난 뒤 콜백으로 스폰해서, "화면 위쪽에 새 블록이 뜨는" 흐름을 보장한다.
+                    // 정상 경로에서는 게임오버가 이제 잠금 시점(LockAndAdvance)에 이미 처리되어 이 분기에
+                    // 도달하지 않는다. 잠금 경로를 거치지 않는 다른 스폰 경로(스킬 연출 등)가 언젠가 이
+                    // 상태를 유발할 경우를 대비한 방어적 폴백이므로, 여기서의 gameObject는 아직 grid_2에
+                    // 반영되지 않은(락되지 않은) 조각이라 currentPiece로 그대로 넘긴다.
                     bool revived = Dracula.TryConsumePassive(2, gameObject,
                         () => FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino());
                     if (revived)
@@ -143,6 +145,9 @@ public class Player2_TetrisBlock : TetrisBlock
                     {
                         isGameOver = true;
                         OnGameOver?.Invoke();
+                        Destroy(ghostPiece);
+                        Destroy(gameObject);
+                        this.enabled = false;
                     }
                 }
             }
@@ -267,9 +272,7 @@ public class Player2_TetrisBlock : TetrisBlock
                 Destroy(ghostPiece);
 
                 this.enabled = false;
-                FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino();
-                tetrominoSpawner.usedHold = false;
-                rowsDeleted = 0;
+                LockAndAdvance();
             }
             previousTime = Time.time;
             isLastMoveRotation = false;
@@ -291,9 +294,7 @@ public class Player2_TetrisBlock : TetrisBlock
                     Destroy(ghostPiece);
 
                     this.enabled = false;
-                    FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino();
-                    tetrominoSpawner.usedHold = false;
-                    rowsDeleted = 0;
+                    LockAndAdvance();
                     break;
                 }
             }
@@ -303,6 +304,33 @@ public class Player2_TetrisBlock : TetrisBlock
 
 
         if (GroundCheck()) placementDelay_timer += Time.deltaTime;
+    }
+
+    // AddToGrid()/CheckForLines() 직후 자연 낙하로 조각이 고정될 때만 호출한다. 오버플로우 판정 줄
+    // (height)은 CollapseRowsAbove가 건드리지 않으므로 여기서 바로 게임오버를 판정할 수 있다. 과거에는
+    // 이 판정 없이 다음 조각을 먼저 스폰해서, 꽉 찬 보드 위에 새 조각이 겹쳐 생성되며 게임오버 시 파괴되지
+    // 않는 고아 블록이 남는 버그가 있었다.
+    private void LockAndAdvance()
+    {
+        if (IsGameOver())
+        {
+            // 방금 잠긴 조각은 이미 AddToGrid()로 grid_2에 반영되어 있으므로 currentPiece로 null을
+            // 넘긴다. gameObject를 또 넘기면 상단 줄 스캔(BuildRevivalMeltGroups)과 이중으로
+            // 파괴(Destroy)될 수 있다.
+            bool revived = Dracula.TryConsumePassive(2, null,
+                () => FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino());
+            if (!revived)
+            {
+                isGameOver = true;
+                OnGameOver?.Invoke();
+            }
+        }
+        else
+        {
+            FindAnyObjectByType<Player2_TetrominoSpawner>().NewTetromino();
+        }
+        tetrominoSpawner.usedHold = false;
+        rowsDeleted = 0;
     }
 
     // spawnNext=false로 호출하면 다음 조각을 그리드에 바로 스폰하지 않는다. 인형사 액티브처럼
@@ -530,7 +558,7 @@ public class Player2_TetrisBlock : TetrisBlock
             if (block == null) continue;
             foreach (string tag in tags) if (block.CompareTag(tag)) { colors.Add(tag); break; }
         }
-        return colors.Count == tags.Length;
+        return colors.Count >= 5;
     }
 
     private static void CollapseRowsAbove(int i)

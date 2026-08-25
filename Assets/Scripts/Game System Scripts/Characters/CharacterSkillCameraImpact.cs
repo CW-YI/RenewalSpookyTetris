@@ -35,6 +35,8 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
 
     public static void Play(int player, Color color, float impactStrength = 1f, bool showBorder = true, bool showFlash = true)
     {
+        if (!ShouldApplyLocally(player)) return;
+
         Camera camera = Camera.main;
         if (camera == null)
         {
@@ -46,6 +48,16 @@ public sealed class CharacterSkillCameraImpact : MonoBehaviour
         CharacterSkillCameraImpact impact = camera.GetComponent<CharacterSkillCameraImpact>();
         if (impact == null) impact = camera.gameObject.AddComponent<CharacterSkillCameraImpact>();
         impact.AddImpulse(player, color, impactStrength, showBorder, showFlash);
+    }
+
+    // 카메라 흔들림은 화면 연출이므로 이 클라이언트가 실제로 보고 있는 화면에만 적용되어야 한다.
+    // 로컬 2P(한 화면 공유)와 PvE/디버그(항상 단일 뷰어)는 예외적으로 항상 적용한다.
+    private static bool ShouldApplyLocally(int player)
+    {
+        if (LocalTwoPlayerMode.IsActive) return true;
+        if (OnlineManager.Instance == null || OnlineManager.IsLocalTestMode) return true;
+        int localPlayer = OnlineManager.Instance.IsMasterClient ? 1 : 2;
+        return player == localPlayer;
     }
 
     private void Awake()

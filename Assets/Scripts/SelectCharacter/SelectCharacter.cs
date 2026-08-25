@@ -44,7 +44,7 @@ public class SelectCharacter : MonoBehaviour
                                             };
 
     private string[] characterPassiveInfo = { "쓰레기 줄 10줄이 쌓인 상태로 게임을 시작합니다. 쓰레기 줄을 모두 제거하면 라운드에서 즉시 승리합니다.",
-                                             "한 번에 모든 색 블록을 포함하여 줄을 제거할 경우 상대에게 보내는 쓰레기 줄을 1줄 추가합니다.",
+                                             "한 번에 서로 다른 색 블록 5종 이상을 포함하여 줄을 제거할 경우 상대에게 보내는 쓰레기 줄을 1줄 추가합니다.",
                                              "게임 판의 크기가 가로 8줄 x 세로 16줄 크기로 작아집니다.",
                                              "상대방이 마지막으로 한 번에 제거한 줄 수와 같은 수의 줄을 제거할 경우 상대에게 보내는 쓰레기 줄을 1줄 추가합니다.",
                                              "Comming Soon",
@@ -66,7 +66,7 @@ public class SelectCharacter : MonoBehaviour
 
     private string[] pveCharacterPassiveInfo = {
         "쓰레기 10줄을 모두 지우면 1회 대정화가 발동합니다. 일반몬은 즉시 처치, 보스는 최대 HP 25% 고정 피해를 받습니다.",
-        "모든 색 블록을 포함한 줄을 지우면 1줄 피해와 브레이크 1의 추가 타격이 발생합니다.",
+        "서로 다른 색 블록 5종 이상을 포함한 줄을 지우면 1줄 피해와 브레이크 1의 추가 타격이 발생합니다.",
         "8×16의 작은 판을 사용하며, 몬스터의 쓰레기 줄도 8칸 범위에 생성됩니다.",
         "마지막 몬스터 공격 위력과 같은 수의 줄을 지우면 1줄 추가 피해와 브레이크 1을 줍니다.",
         "PvE 스킬 준비 중",
@@ -88,6 +88,11 @@ public class SelectCharacter : MonoBehaviour
     #endregion
 
     [SerializeField] private TextMeshProUGUI readyButtonText;
+
+    #region PvE background
+    [SerializeField] private Image pveBackgroundImage;
+    [SerializeField] private Sprite pveBackgroundSprite;
+    #endregion
 
     [SerializeField] private GameObject LoadingScreen;
     [SerializeField] private GameObject CountDown;
@@ -115,6 +120,18 @@ public class SelectCharacter : MonoBehaviour
     public TransitionSettings transition;
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+
+    void Awake()
+    {
+        // 배경 교체, Player2 UI 숨김, 타이머/준비 버튼 텍스트는 첫 프레임이 그려지기 전
+        // (Start의 1초 지연보다 앞서)에 적용해야 PvP용 기본 화면이 잠깐 노출되는 것을 막을 수 있다.
+        if (PvEMode.IsActive)
+        {
+            TimerText.text = "PvE";
+            readyButtonText.text = "전투 시작";
+            ConfigurePvECharacterSelect();
+        }
+    }
 
     void Start()
     {
@@ -147,13 +164,7 @@ public class SelectCharacter : MonoBehaviour
         if (timerOn) return;
         timerOn = true;
         LoadingScreen.SetActive(false);
-        if (PvEMode.IsActive)
-        {
-            timerOn = false;
-            TimerText.text = "PvE";
-            readyButtonText.text = "전투 시작";
-            ConfigurePvECharacterSelect();
-        }
+        if (PvEMode.IsActive) timerOn = false;
         else if (LocalTwoPlayerMode.IsActive) readyButtonText.text = "Player 1 Ready";
         CharacterButtonArray();
     }
@@ -470,7 +481,7 @@ public class SelectCharacter : MonoBehaviour
 
     private IEnumerator ResolveRandomCharacters()
     {
-        string[] characters = { "Ghost", "Mummy", "Puppeteer", "Witch" };
+        string[] characters = { "Ghost", "Mummy", "Puppeteer", "Witch", "Dracula" };
         bool pveSelection = PvEMode.IsActive;
         bool animatePlayer1 = IsRandomSelection(Player1Character);
         bool animatePlayer2 = !pveSelection && IsRandomSelection(Player2Character);
@@ -495,8 +506,13 @@ public class SelectCharacter : MonoBehaviour
             for (int step = 0; step < previewSteps; step++)
             {
                 float progress = step / (previewSteps - 1f);
-                if (animatePlayer1) SetCharacterPreview(1, (step + 1) % characters.Length);
-                if (animatePlayer2) SetCharacterPreview(2, (step + 3) % characters.Length);
+                // characters[]는 룰렛 후보 이름 목록의 로컬 인덱스이므로, SetCharacterPreview가
+                // 기대하는 전역 characterNames[] 인덱스로 다시 매핑해야 한다. 과거엔 로컬 인덱스를
+                // 그대로 넘겨서(0~4) 전역 배열의 0~4번(Witch~Goblin)을 가리키는 바람에 "Comming
+                // Soon"인 Goblin이 섞여 나오고, 정작 후보에 있는 Dracula(전역 5번)는 미리보기에
+                // 전혀 등장하지 않았다.
+                if (animatePlayer1) SetCharacterPreview(1, ArrayIndexOfCharacter(characters[(step + 1) % characters.Length]));
+                if (animatePlayer2) SetCharacterPreview(2, ArrayIndexOfCharacter(characters[(step + 3) % characters.Length]));
 
                 float interval = Mathf.Lerp(0.06f, 0.38f, progress * progress);
                 yield return new WaitForSecondsRealtime(interval);
@@ -611,6 +627,8 @@ public class SelectCharacter : MonoBehaviour
         P2NameImage.gameObject.SetActive(false);
         P2_infoUI.SetActive(false);
 
+        ApplyPvEBackground();
+
         string[] p2OnlyObjects =
         {
             "P2Background",
@@ -627,6 +645,16 @@ public class SelectCharacter : MonoBehaviour
         }
 
         DisableDraculaForPvE();
+    }
+
+    // 캐릭터 선택 화면 배경을 PvE 전용 이미지로 교체하고, 전투 씬(PvEPrototypeController)에서도
+    // 같은 이미지를 쓸 수 있도록 PvEMode에 전달한다.
+    private void ApplyPvEBackground()
+    {
+        if (pveBackgroundSprite == null) return;
+
+        if (pveBackgroundImage != null) pveBackgroundImage.sprite = pveBackgroundSprite;
+        PvEMode.BackgroundSprite = pveBackgroundSprite;
     }
 
     // 드라큘라는 보스 스테이지(PvE)에는 아직 구현되어 있지 않으므로 선택 버튼을 잠근다.

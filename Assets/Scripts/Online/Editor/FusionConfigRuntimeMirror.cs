@@ -8,6 +8,7 @@ internal static class FusionConfigRuntimeMirror
 {
     private const string SourcePath = "Assets/Photon/Fusion/Resources/NetworkProjectConfig.fusion";
     private const string RuntimePath = "Assets/Photon/Fusion/Resources/NetworkProjectConfigRuntime.asset";
+    private const string GlobalAssetLabel = "FusionDefaultGlobal";
 
     static FusionConfigRuntimeMirror()
     {
@@ -25,13 +26,28 @@ internal static class FusionConfigRuntimeMirror
 
         var runtime = AssetDatabase.LoadAssetAtPath<NetworkProjectConfigAsset>(RuntimePath);
         if (runtime != null)
+        {
+            RemoveGlobalAssetLabel(runtime);
             return;
+        }
 
         runtime = Object.Instantiate(source);
         runtime.name = "NetworkProjectConfigRuntime";
         AssetDatabase.CreateAsset(runtime, RuntimePath);
+        RemoveGlobalAssetLabel(runtime);
         AssetDatabase.SaveAssets();
         Debug.Log("[FusionConfigRuntimeMirror] Created MPPM-safe Fusion runtime config asset.");
+    }
+
+    private static void RemoveGlobalAssetLabel(NetworkProjectConfigAsset runtime)
+    {
+        string[] labels = AssetDatabase.GetLabels(runtime);
+        int labelIndex = System.Array.IndexOf(labels, GlobalAssetLabel);
+        if (labelIndex < 0)
+            return;
+
+        ArrayUtility.RemoveAt(ref labels, labelIndex);
+        AssetDatabase.SetLabels(runtime, labels);
     }
 
     internal sealed class ImportWatcher : AssetPostprocessor

@@ -196,6 +196,7 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
         if (cell == 0) { if (remoteTetromino != null) Destroy(remoteTetromino); remoteTetromino = null; remoteLockedCells.Clear(); remoteLockedRoot = Instantiate(Tetrominoes[index], Vector3.zero, Quaternion.identity); remoteLockedRoot.GetComponent<Player1_TetrisBlock>().enabled = false; remoteLockedRoot.transform.localScale = Vector3.one; foreach (Transform child in remoteLockedRoot.transform) remoteLockedCells.Add(child); }
         if (remoteLockedRoot == null || cell >= remoteLockedCells.Count) return;
         Transform lockedCell = remoteLockedCells[cell]; lockedCell.SetParent(null, true); lockedCell.position = new Vector3(x, y, 0f); Player1_TetrisBlock.grid_1[x, y] = lockedCell;
+        Puppeteer_RegisterLockedCell(cell, lockedCell);
         if (cell == 3) { TetrisBlock.PlayLandingEffect(remoteLockedCells); Destroy(remoteLockedRoot); remoteLockedRoot = null; remoteLockedCells.Clear(); remoteActiveIndex = -1; remoteAwaitingNextSpawn = true; }
     }
     private void HandleRemoteLineDeleted(int player, int row)
@@ -387,7 +388,7 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
                 holdTetromino = currentTetromino;
                 holdTetromino.GetComponent<Player1_TetrisBlock>().DestroyGhostPiece();
                 holdTetromino.GetComponent<Player1_TetrisBlock>().enabled = false;
-                holdTetromino.transform.position = holdTetrominoLocation.transform.position;
+                holdTetromino.transform.position = HoldDisplayPosition(holdTetromino);
                 holdTetromino.transform.rotation = Quaternion.identity;
                 holdTetromino.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
 
@@ -398,7 +399,7 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
                 currentTetromino.GetComponent<Player1_TetrisBlock>().DestroyGhostPiece();
                 currentTetromino.GetComponent<Player1_TetrisBlock>().enabled = false;
                 currentTetromino.transform.rotation = Quaternion.identity;
-                currentTetromino.transform.position = holdTetrominoLocation.transform.position;
+                currentTetromino.transform.position = HoldDisplayPosition(currentTetromino);
                 currentTetromino.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
 
                 holdTetromino.transform.position = transform.position;
@@ -416,5 +417,15 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
             }
             usedHold = true;
         }
+    }
+
+    // I 조각은 다른 조각들과 프리팹의 로컬 원점이 조각 자체 안에서 다른 위치에 있어, 같은
+    // holdTetrominoLocation 좌표에 그대로 놓으면 다른 조각들보다 유독 아래로 처져 보인다.
+    // 홀드 슬롯에서만 I 조각을 살짝 위로 올려 다른 조각들과 시각적으로 맞춘다.
+    private Vector3 HoldDisplayPosition(GameObject piece)
+    {
+        Vector3 position = holdTetrominoLocation.transform.position;
+        if (piece != null && piece.CompareTag("I")) position += new Vector3(0f, 0.5f, 0f);
+        return position;
     }
 }
