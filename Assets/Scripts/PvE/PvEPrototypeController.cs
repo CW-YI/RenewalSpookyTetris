@@ -211,8 +211,10 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private Canvas overlayCanvas;
     private Image monsterPortrait;
     private Sprite changguiSprite;
+    private Sprite changguiVersusSprite;
     private Sprite dokkaebiVersusSprite;
     private Sprite gumihoVersusSprite;
+    private Sprite jangsanbeomVersusSprite;
     private GameObject activeMonsterRig;
     private Animator activeMonsterAnimator;
     private Coroutine monsterAnimationCoroutine;
@@ -1397,13 +1399,12 @@ public sealed class PvEPrototypeController : MonoBehaviour
     {
         if (startGameMatch == null || startGameMatch.VsPlayer2object == null) return;
 
-        bool useStaticOpponentImage = activeMonsterRig == null;
+        Sprite opponentSprite = LoadVersusMonsterSprite(stageIndex);
+        bool useStaticOpponentImage = opponentSprite != null;
         startGameMatch.VsPlayer2object.SetActive(useStaticOpponentImage);
         if (activeMonsterRig != null) activeMonsterRig.SetActive(!useStaticOpponentImage);
         if (!useStaticOpponentImage || startGameMatch.VsPlayer2 == null) return;
 
-        Sprite opponentSprite = LoadChangguiSprite();
-        if (opponentSprite == null) return;
         startGameMatch.VsPlayer2.sprite = opponentSprite;
         startGameMatch.VsPlayer2.preserveAspect = true;
         startGameMatch.VsPlayer2.color = Color.white;
@@ -1474,8 +1475,9 @@ public sealed class PvEPrototypeController : MonoBehaviour
         switch (index)
         {
             case 0:
-                // 창귀는 전투와 VS 화면 모두 새 애니메이션 리그를 그대로 사용한다.
-                return null;
+                if (changguiVersusSprite == null)
+                    changguiVersusSprite = Resources.Load<Sprite>("PvE/Monsters/ChangguiVS");
+                return changguiVersusSprite;
             case 1:
                 if (dokkaebiVersusSprite == null)
                     dokkaebiVersusSprite = Resources.Load<Sprite>("PvE/Monsters/DokkaebiVS");
@@ -1484,6 +1486,10 @@ public sealed class PvEPrototypeController : MonoBehaviour
                 if (gumihoVersusSprite == null)
                     gumihoVersusSprite = Resources.Load<Sprite>("PvE/Monsters/GumihoVS");
                 return gumihoVersusSprite;
+            case 3:
+                if (jangsanbeomVersusSprite == null)
+                    jangsanbeomVersusSprite = Resources.Load<Sprite>("PvE/Monsters/JangsanbeomVS");
+                return jangsanbeomVersusSprite;
             default:
                 return null;
         }
