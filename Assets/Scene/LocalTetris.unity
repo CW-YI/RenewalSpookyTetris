@@ -9602,6 +9602,11 @@ MonoBehaviour:
   - {fileID: 2690748404400343338, guid: e7252983eba60d54db0740fd5f207f11, type: 3}
   - {fileID: 5244606870857449109, guid: e7252983eba60d54db0740fd5f207f11, type: 3}
   - {fileID: 3177523711765435411, guid: e7252983eba60d54db0740fd5f207f11, type: 3}
+  batUnfurlSprites:
+  - {fileID: 5266818472807249503, guid: 99473ef914094bf4685f2c6e94fe5978, type: 3}
+  - {fileID: 3711463335054470373, guid: 99473ef914094bf4685f2c6e94fe5978, type: 3}
+  - {fileID: -7158055179203236357, guid: 99473ef914094bf4685f2c6e94fe5978, type: 3}
+  - {fileID: 1000387704304158471, guid: 99473ef914094bf4685f2c6e94fe5978, type: 3}
 --- !u!1 &1568407924
 GameObject:
   m_ObjectHideFlags: 0

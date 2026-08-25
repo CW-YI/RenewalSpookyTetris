@@ -32,11 +32,18 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
     // 임팩트 보강 연출 타이밍
     private const float CharacterEmphasisDuration = 0.75f;
     private const float CharacterEmphasisScale = 1.38f;
-    private const float HeroBatScaleMultiplier = 9f;
-    private const float HeroSwoopDuration = 1.2f;
+
+    // 그리드 중앙 날개 펼치기(unfurl) 연출 타이밍
+    private const float UnfurlWorldHeight = 15f;
+    private const float UnfurlFrameInterval = 0.14f;
+    private const float UnfurlHoldDuration = 0.16f;
+    private const float UnfurlFadeDuration = 0.35f;
 
     [Header("박쥐 기울기/모양 3종 (날갯짓 프레임으로 순환 재생)")]
     [SerializeField] private Sprite[] batSprites = new Sprite[3];
+
+    [Header("박쥐 날개 펼치기 4종 (그리드 중앙 등장 연출, 0=접힘 ~ 3=완전히 펼침)")]
+    [SerializeField] private Sprite[] batUnfurlSprites = new Sprite[4];
 
     private readonly List<GameObject> liveBats = new List<GameObject>();
     private readonly Dictionary<Transform, Vector3> emphasisBaseScales = new Dictionary<Transform, Vector3>();
@@ -228,7 +235,7 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
 
         // 예고: 캐릭터 강조 연출 — 이 시점엔 블록이 그대로 남아 있는다.
         TriggerCharacterEmphasis(casterTransform);
-        yield return HeroBatSwoop(spawnPositions[0]);
+        yield return HeroBatUnfurl(sourcePlayer, spawnPositions[0]);
 
         // 히어로 박쥐가 화면을 다 가로지른 뒤에야 실제 블록이 사라지고 박쥐떼로 바뀐다.
         onSourceCleared?.Invoke();
@@ -362,38 +369,75 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
         Destroy(bat.root);
     }
 
-    /// <summary>
-    /// 화면 앞쪽을 크게 스쳐 지나가는 박쥐 한 마리 — 실제 판정과는 무관한 시선 유도용 연출.
-    /// </summary>
-    private IEnumerator HeroBatSwoop(Vector3 originPosition)
+    private bool HasUnfurlSprites()
     {
-        // 방향과 무관하게 항상 화면 하단 오른쪽에서 나와 상단 위쪽으로 대각선으로 크게 스쳐 지나간다.
-        Vector3 start = ViewportWorldPosition(new Vector2(1.15f, -0.15f), originPosition.z);
-        Vector3 control = ViewportWorldPosition(new Vector2(0.85f, 0.55f), originPosition.z);
-        Vector3 end = ViewportWorldPosition(new Vector2(0.35f, 1.3f), originPosition.z);
-        bool movesRight = end.x > start.x;
+        if (batUnfurlSprites == null || batUnfurlSprites.Length < 4) return false;
+        for (int i = 0; i < 4; i++) if (batUnfurlSprites[i] == null) return false;
+        return true;
+    }
 
-        Bat hero = CreateBat(start, movesRight);
-        if (hero.root == null) yield break;
+    /// <summary>
+    /// 그리드 중앙에 날개를 접은 큰 박쥐가 나타나 애니메이션 프레임(0~3)을 따라 날개를
+    /// 크게 펼친다. 완전히 펼쳐지는 순간 카메라가 흔들리고, 곧이어 투명하게 페이드아웃되어
+    /// 사라진다 — 실제 판정과는 무관한 시선 유도용 연출.
+    /// </summary>
+    private IEnumerator HeroBatUnfurl(int sourcePlayer, Vector3 fallbackPosition)
+    {
+        if (!HasUnfurlSprites()) yield break;
+
+        Vector3 center = SceneCenter(fallbackPosition);
+
+        GameObject root = new GameObject("DraculaBatUnfurl");
+        root.transform.position = center;
+        root.transform.localScale = Vector3.one;
+        SetFrontGameplayLayer(root);
+
+        GameObject artObject = new GameObject("BatUnfurlArt", typeof(SpriteRenderer));
+        artObject.transform.SetParent(root.transform, false);
+        SetFrontGameplayLayer(artObject);
+        SpriteRenderer renderer = artObject.GetComponent<SpriteRenderer>();
+        renderer.sortingOrder = EffectSortingOrder;
+        renderer.color = Color.white;
+
+        // 프레임마다 세로 높이는 동일하게 맞추고 각 스프라이트 고유 비율에 맡겨서, 접힌
+        // 상태부터 이미 크게 보이면서 날개가 펼쳐질수록 가로 폭만 넓어지도록 한다.
+        for (int frame = 0; frame < batUnfurlSprites.Length; frame++)
+        {
+            Sprite sprite = batUnfurlSprites[frame];
+            if (sprite == null) continue;
+            renderer.sprite = sprite;
+            float scale = UnfurlWorldHeight / Mathf.Max(0.01f, sprite.bounds.size.y);
+            artObject.transform.localScale = new Vector3(scale, scale, 1f);
+            yield return new WaitForSeconds(UnfurlFrameInterval);
+        }
+
+        // 날개가 완전히 펼쳐진 마지막 프레임 순간 카메라 흔들림.
+        CharacterSkillCameraImpact.Play(sourcePlayer, SourceImpactColor, 0.85f, showBorder: false, showFlash: true);
+        yield return new WaitForSeconds(UnfurlHoldDuration);
 
         float elapsed = 0f;
-        while (elapsed < HeroSwoopDuration && hero.root != null)
+        while (elapsed < UnfurlFadeDuration)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / HeroSwoopDuration);
-            hero.root.transform.position = Bezier(start, control, end, EaseInOut(t));
-            float envelope = Mathf.Sin(t * Mathf.PI);
-            hero.root.transform.localScale = Vector3.one * Mathf.Lerp(0.7f, HeroBatScaleMultiplier, envelope);
-            if (hero.spriteRenderer != null)
-            {
-                Color color = hero.spriteRenderer.color;
-                color.a = 1f - Mathf.Clamp01((t - 0.82f) / 0.18f);
-                hero.spriteRenderer.color = color;
-            }
-            UpdateFlap(hero);
+            Color color = renderer.color;
+            color.a = 1f - Mathf.Clamp01(elapsed / UnfurlFadeDuration);
+            renderer.color = color;
             yield return null;
         }
-        DestroyBat(hero);
+
+        Destroy(root);
+    }
+
+    // 시전자가 P1이든 P2든 상관없이, 두 보드 사이 화면 정중앙(달 그래픽이 있는 자리)에
+    // 등장하도록 두 보드를 함께 아우르는 가로 범위의 중점을 쓴다.
+    private static Vector3 SceneCenter(Vector3 fallback)
+    {
+        float left = Player1_TetrisBlock.leftMostXAxis;
+        float right = Player2_TetrisBlock.width;
+        float bottom = Player1_TetrisBlock.bottomHeight;
+        float top = Player1_TetrisBlock.height;
+        if (right <= left) return fallback;
+        return new Vector3((left + right) * 0.5f, (bottom + top) * 0.5f, fallback.z);
     }
 
     private void TriggerCharacterEmphasis(Transform character)
@@ -480,14 +524,6 @@ public sealed class DraculaBatSkillVFX : MonoBehaviour
         Color color = renderer.color;
         color.a = Mathf.Clamp01(alpha);
         renderer.color = color;
-    }
-
-    private static Vector3 ViewportWorldPosition(Vector2 viewportPoint, float worldZ)
-    {
-        if (Camera.main == null) return Vector3.zero;
-        float distance = Mathf.Abs(Camera.main.transform.position.z - worldZ);
-        Vector3 world = Camera.main.ViewportToWorldPoint(new Vector3(viewportPoint.x, viewportPoint.y, distance));
-        return new Vector3(world.x, world.y, worldZ);
     }
 
     private GameObject CreateDrip(Vector3 position)
