@@ -8862,6 +8862,8 @@ MonoBehaviour:
   P1NameImage: {fileID: 1974785111}
   P2NameImage: {fileID: 1123356381}
   readyButtonText: {fileID: 182203247}
+  pveBackgroundImage: {fileID: 911127795}
+  pveBackgroundSprite: {fileID: 599853782529102285, guid: 81eb7499cbab1c642b75060ef7950da0, type: 3}
   LoadingScreen: {fileID: 1452967304}
   CountDown: {fileID: 2007684826}
   P1_infoUI: {fileID: 1757646503}

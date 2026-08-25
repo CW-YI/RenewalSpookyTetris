@@ -89,6 +89,11 @@ public class SelectCharacter : MonoBehaviour
 
     [SerializeField] private TextMeshProUGUI readyButtonText;
 
+    #region PvE background
+    [SerializeField] private Image pveBackgroundImage;
+    [SerializeField] private Sprite pveBackgroundSprite;
+    #endregion
+
     [SerializeField] private GameObject LoadingScreen;
     [SerializeField] private GameObject CountDown;
     private bool timerOn = false;
@@ -115,6 +120,18 @@ public class SelectCharacter : MonoBehaviour
     public TransitionSettings transition;
 
     private SessionSync Session => OnlineManager.Instance != null ? OnlineManager.Instance.Session : null;
+
+    void Awake()
+    {
+        // 배경 교체, Player2 UI 숨김, 타이머/준비 버튼 텍스트는 첫 프레임이 그려지기 전
+        // (Start의 1초 지연보다 앞서)에 적용해야 PvP용 기본 화면이 잠깐 노출되는 것을 막을 수 있다.
+        if (PvEMode.IsActive)
+        {
+            TimerText.text = "PvE";
+            readyButtonText.text = "전투 시작";
+            ConfigurePvECharacterSelect();
+        }
+    }
 
     void Start()
     {
@@ -147,13 +164,7 @@ public class SelectCharacter : MonoBehaviour
         if (timerOn) return;
         timerOn = true;
         LoadingScreen.SetActive(false);
-        if (PvEMode.IsActive)
-        {
-            timerOn = false;
-            TimerText.text = "PvE";
-            readyButtonText.text = "전투 시작";
-            ConfigurePvECharacterSelect();
-        }
+        if (PvEMode.IsActive) timerOn = false;
         else if (LocalTwoPlayerMode.IsActive) readyButtonText.text = "Player 1 Ready";
         CharacterButtonArray();
     }
@@ -611,6 +622,8 @@ public class SelectCharacter : MonoBehaviour
         P2NameImage.gameObject.SetActive(false);
         P2_infoUI.SetActive(false);
 
+        ApplyPvEBackground();
+
         string[] p2OnlyObjects =
         {
             "P2Background",
@@ -627,6 +640,16 @@ public class SelectCharacter : MonoBehaviour
         }
 
         DisableDraculaForPvE();
+    }
+
+    // 캐릭터 선택 화면 배경을 PvE 전용 이미지로 교체하고, 전투 씬(PvEPrototypeController)에서도
+    // 같은 이미지를 쓸 수 있도록 PvEMode에 전달한다.
+    private void ApplyPvEBackground()
+    {
+        if (pveBackgroundSprite == null) return;
+
+        if (pveBackgroundImage != null) pveBackgroundImage.sprite = pveBackgroundSprite;
+        PvEMode.BackgroundSprite = pveBackgroundSprite;
     }
 
     // 드라큘라는 보스 스테이지(PvE)에는 아직 구현되어 있지 않으므로 선택 버튼을 잠근다.

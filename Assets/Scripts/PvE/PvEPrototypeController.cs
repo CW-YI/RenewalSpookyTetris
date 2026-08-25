@@ -215,6 +215,8 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private GameObject hardDropMagicWorldRoot;
     private GameObject hardDropMagicGhost;
     private Sprite runtimeWhiteSprite;
+    private SpriteRenderer gameBackgroundRenderer;
+    private Sprite originalBackgroundSprite;
 
     private PvPLineController lineController;
     private Player1_TetrominoSpawner playerSpawner;
@@ -323,6 +325,7 @@ public sealed class PvEPrototypeController : MonoBehaviour
         ConfigurePvEBattleLayout();
         FindHoldUi();
         BuildPrototypeUi();
+        ApplyPvEBackground();
         StartStage(0);
         StartCoroutine(HideBattleUiDuringInitialVersus());
     }
@@ -343,7 +346,25 @@ public sealed class PvEPrototypeController : MonoBehaviour
         Player1_TetrisBlock.OnAddToGridFunctionCalled -= HandlePieceLocked;
         Player1_TetrisBlock.OnGameOver -= HandleGameOver;
         ClearAnimatedMonster();
+        if (gameBackgroundRenderer != null && originalBackgroundSprite != null)
+            gameBackgroundRenderer.sprite = originalBackgroundSprite;
         if (Instance == this) Instance = null;
+    }
+
+    // LocalTetris 씬은 PvP에서도 재사용되므로, SelectCharacter에서 넘겨받은 PvE 전용 배경으로
+    // 교체하고 원래 스프라이트를 기억해 뒀다가 OnDisable에서 되돌린다.
+    private void ApplyPvEBackground()
+    {
+        if (PvEMode.BackgroundSprite == null) return;
+
+        GameObject backgroundObject = GameObject.Find("gameBackground");
+        if (backgroundObject == null) return;
+
+        gameBackgroundRenderer = backgroundObject.GetComponent<SpriteRenderer>();
+        if (gameBackgroundRenderer == null) return;
+
+        originalBackgroundSprite = gameBackgroundRenderer.sprite;
+        gameBackgroundRenderer.sprite = PvEMode.BackgroundSprite;
     }
 
     private void LateUpdate()
