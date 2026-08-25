@@ -357,17 +357,17 @@ public class GameCharacter : MonoBehaviour
     }
 
     #region player 1
-    protected void Player1_BlockPlacement_IncreaseSkillGauge() //블록 1개 배치할 때마다 +0.1
+    protected void Player1_BlockPlacement_IncreaseSkillGauge() //블록 1개 배치할 때마다 +0.4 (기존 +0.1의 4배)
     {
-        Session?.RPC_UpdateGaugePlayer1(0.1f);
+        Session?.RPC_UpdateGaugePlayer1(0.4f);
     }
-    protected void Player1_OnSendGarbageLines_IncreaseSkillGauge(int numberOfRows) //쓰레기줄 보낼 때 줄당 +1
+    protected void Player1_OnSendGarbageLines_IncreaseSkillGauge(int numberOfRows) //쓰레기줄 보낼 때 줄당 +4 (기존 +1의 4배)
     {
-        Session?.RPC_UpdateGaugePlayer1(1.0f * (float)numberOfRows);
+        Session?.RPC_UpdateGaugePlayer1(4.0f * (float)numberOfRows);
     }
-    protected void Player1_OnReceiveGarbageLines_IncreaseSkillGauge(int numberOfRows) //공격받은 줄당 +0.5
+    protected void Player1_OnReceiveGarbageLines_IncreaseSkillGauge(int numberOfRows) //공격받은 줄당 +2 (기존 +0.5의 4배)
     {
-        Session?.RPC_UpdateGaugePlayer1(0.5f * (float)numberOfRows);
+        Session?.RPC_UpdateGaugePlayer1(2.0f * (float)numberOfRows);
     }
     protected void Player1_On2Over3Filled_IncreaseSkillGauge() // 2/3 채워지면
     {
@@ -403,19 +403,19 @@ public class GameCharacter : MonoBehaviour
     #endregion
 
     #region player 2
-    protected void Player2_BlockPlacement_IncreaseSkillGauge() //블록 1개 배치할 때마다 +0.1
+    protected void Player2_BlockPlacement_IncreaseSkillGauge() //블록 1개 배치할 때마다 +0.4 (기존 +0.1의 4배)
     {
-        Session?.RPC_UpdateGaugePlayer2(0.1f);
+        Session?.RPC_UpdateGaugePlayer2(0.4f);
     }
 
-    protected void Player2_OnSendGarbageLines_IncreaseSkillGauge(int numberOfRows) //쓰레기줄 보낼 때 줄당 +1
+    protected void Player2_OnSendGarbageLines_IncreaseSkillGauge(int numberOfRows) //쓰레기줄 보낼 때 줄당 +4 (기존 +1의 4배)
     {
-        Session?.RPC_UpdateGaugePlayer2(1.0f * (float)numberOfRows);
+        Session?.RPC_UpdateGaugePlayer2(4.0f * (float)numberOfRows);
     }
 
-    protected void Player2_OnReceiveGarbageLines_IncreaseSkillGauge(int numberOfRows) //공격받은 줄당 +0.5
+    protected void Player2_OnReceiveGarbageLines_IncreaseSkillGauge(int numberOfRows) //공격받은 줄당 +2 (기존 +0.5의 4배)
     {
-        Session?.RPC_UpdateGaugePlayer2(0.5f * (float)numberOfRows);
+        Session?.RPC_UpdateGaugePlayer2(2.0f * (float)numberOfRows);
     }
 
     protected void Player2_On2Over3Filled_IncreaseSkillGauge()
