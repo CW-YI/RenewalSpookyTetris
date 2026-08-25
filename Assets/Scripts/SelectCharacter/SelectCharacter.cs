@@ -481,7 +481,7 @@ public class SelectCharacter : MonoBehaviour
 
     private IEnumerator ResolveRandomCharacters()
     {
-        string[] characters = { "Ghost", "Mummy", "Puppeteer", "Witch" };
+        string[] characters = { "Ghost", "Mummy", "Puppeteer", "Witch", "Dracula" };
         bool pveSelection = PvEMode.IsActive;
         bool animatePlayer1 = IsRandomSelection(Player1Character);
         bool animatePlayer2 = !pveSelection && IsRandomSelection(Player2Character);
@@ -506,8 +506,13 @@ public class SelectCharacter : MonoBehaviour
             for (int step = 0; step < previewSteps; step++)
             {
                 float progress = step / (previewSteps - 1f);
-                if (animatePlayer1) SetCharacterPreview(1, (step + 1) % characters.Length);
-                if (animatePlayer2) SetCharacterPreview(2, (step + 3) % characters.Length);
+                // characters[]는 룰렛 후보 이름 목록의 로컬 인덱스이므로, SetCharacterPreview가
+                // 기대하는 전역 characterNames[] 인덱스로 다시 매핑해야 한다. 과거엔 로컬 인덱스를
+                // 그대로 넘겨서(0~4) 전역 배열의 0~4번(Witch~Goblin)을 가리키는 바람에 "Comming
+                // Soon"인 Goblin이 섞여 나오고, 정작 후보에 있는 Dracula(전역 5번)는 미리보기에
+                // 전혀 등장하지 않았다.
+                if (animatePlayer1) SetCharacterPreview(1, ArrayIndexOfCharacter(characters[(step + 1) % characters.Length]));
+                if (animatePlayer2) SetCharacterPreview(2, ArrayIndexOfCharacter(characters[(step + 3) % characters.Length]));
 
                 float interval = Mathf.Lerp(0.06f, 0.38f, progress * progress);
                 yield return new WaitForSecondsRealtime(interval);
