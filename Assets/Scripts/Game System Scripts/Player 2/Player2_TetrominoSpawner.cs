@@ -292,7 +292,7 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
                 holdTetromino = currentTetromino;
                 holdTetromino.GetComponent<Player2_TetrisBlock>().DestroyGhostPiece();
                 holdTetromino.GetComponent<Player2_TetrisBlock>().enabled = false;
-                holdTetromino.transform.position = holdTetrominoLocation.transform.position;
+                holdTetromino.transform.position = HoldDisplayPosition(holdTetromino);
                 holdTetromino.transform.rotation = Quaternion.identity;
                 holdTetromino.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
 
@@ -304,7 +304,7 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
 
                 currentTetromino.GetComponent<Player2_TetrisBlock>().enabled = false;
                 currentTetromino.transform.rotation = Quaternion.identity;
-                currentTetromino.transform.position = holdTetrominoLocation.transform.position;
+                currentTetromino.transform.position = HoldDisplayPosition(currentTetromino);
                 currentTetromino.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
 
                 holdTetromino.transform.position = transform.position;
@@ -321,5 +321,15 @@ public class Player2_TetrominoSpawner : TetrominoSpawner
             }
             usedHold = true;
         }
+    }
+
+    // I 조각은 다른 조각들과 프리팹의 로컬 원점이 조각 자체 안에서 다른 위치에 있어, 같은
+    // holdTetrominoLocation 좌표에 그대로 놓으면 다른 조각들보다 유독 아래로 처져 보인다.
+    // 홀드 슬롯에서만 I 조각을 살짝 위로 올려 다른 조각들과 시각적으로 맞춘다.
+    private Vector3 HoldDisplayPosition(GameObject piece)
+    {
+        Vector3 position = holdTetrominoLocation.transform.position;
+        if (piece != null && piece.CompareTag("I")) position += new Vector3(0f, 0.5f, 0f);
+        return position;
     }
 }
