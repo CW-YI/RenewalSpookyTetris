@@ -278,9 +278,12 @@ public class Puppeteer : MonoBehaviour
         Animator animator = player == 1 ? animator_p1 : animator_p2;
         if (animator != null) animator.SetTrigger("Attack");
 
+        TetrominoSpawner spawner = player == 1
+            ? (TetrominoSpawner)FindAnyObjectByType<Player1_TetrominoSpawner>()
+            : FindAnyObjectByType<Player2_TetrominoSpawner>();
         Transform mirror = player == 1
-            ? FindAnyObjectByType<Player1_TetrominoSpawner>()?.RemoteMirrorTransform
-            : FindAnyObjectByType<Player2_TetrominoSpawner>()?.RemoteMirrorTransform;
+            ? ((Player1_TetrominoSpawner)spawner)?.RemoteMirrorTransform
+            : ((Player2_TetrominoSpawner)spawner)?.RemoteMirrorTransform;
 
         Transform[] blocks = new Transform[4];
         if (mirror != null)
@@ -289,7 +292,13 @@ public class Puppeteer : MonoBehaviour
         Vector3[] sourcePositions = { new Vector3(sx0, sy0, 0f), new Vector3(sx1, sy1, 0f), new Vector3(sx2, sy2, 0f), new Vector3(sx3, sy3, 0f) };
         Vector3[] destinationPositions = { new Vector3(dx0, dy0, 0f), new Vector3(dx1, dy1, 0f), new Vector3(dx2, dy2, 0f), new Vector3(dx3, dy3, 0f) };
 
-        skillVfx?.PlayActive(player, animator, blocks, sourcePositions, destinationPositions);
+        // 그리드 동기화(RPC_TetrominoLockedCell)로 실제 블록이 먼저 도착해도, 이 클라이언트의 마리오네트
+        // 연출(아래 PlayActive)이 각 블록을 실제로 꿰매 넣는 시점까지는 숨겨 뒀다가 그때 보여준다.
+        // 그래야 상대 화면에서도 캐스터 본인 화면과 동일하게 "실이 블록을 꽂는 순간"에 블록이 나타난다.
+        spawner?.Puppeteer_ArmPendingReveal();
+        skillVfx?.PlayActive(player, animator, blocks, sourcePositions, destinationPositions,
+            onFinished: () => spawner?.Puppeteer_DisarmPendingReveal(),
+            onBlockRevealed: index => spawner?.Puppeteer_RevealCell(index));
     }
 
     private bool HasFourEmptyCells(Transform[,] grid, int left, int right, int bottom, int top)

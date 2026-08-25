@@ -593,18 +593,23 @@ public sealed class GhostSkillVFX : MonoBehaviour
         if (targetGauge != null) targetGauge.value = targetValue;
     }
 
+    // 두 보드는 하나의 연속된(미러링되지 않은) 월드 좌표계에 나란히 배치되어 있으므로, P2 쪽에서는
+    // X 오프셋의 부호를 반전시켜야 P1과 대칭인 위치가 나온다(패시브 연출의 GhostCourierRoutine과 동일한
+    // 부호 반전 패턴).
     private static Vector3 OwnGridDockPosition(int player)
     {
         float left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
         float bottom = player == 1 ? Player1_TetrisBlock.bottomHeight : Player2_TetrisBlock.bottomHeight;
-        return new Vector3(left + OwnGridDockXOffset, bottom + GridDockYOffset, -1f);
+        float offset = player == 1 ? OwnGridDockXOffset : -OwnGridDockXOffset;
+        return new Vector3(left + offset, bottom + GridDockYOffset, -1f);
     }
 
     private static Vector3 OpponentGridDockPosition(int player)
     {
         float left = player == 1 ? Player1_TetrisBlock.leftMostXAxis : Player2_TetrisBlock.leftMostXAxis;
         float bottom = player == 1 ? Player1_TetrisBlock.bottomHeight : Player2_TetrisBlock.bottomHeight;
-        return new Vector3(left + OpponentGridDockXOffset, bottom + GridDockYOffset, -1f);
+        float offset = player == 1 ? OpponentGridDockXOffset : -OpponentGridDockXOffset;
+        return new Vector3(left + offset, bottom + GridDockYOffset, -1f);
     }
 
     private static void SetFrontGameplayLayer(GameObject target)

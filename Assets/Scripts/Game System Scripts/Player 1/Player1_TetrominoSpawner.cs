@@ -196,6 +196,7 @@ public class Player1_TetrominoSpawner : TetrominoSpawner
         if (cell == 0) { if (remoteTetromino != null) Destroy(remoteTetromino); remoteTetromino = null; remoteLockedCells.Clear(); remoteLockedRoot = Instantiate(Tetrominoes[index], Vector3.zero, Quaternion.identity); remoteLockedRoot.GetComponent<Player1_TetrisBlock>().enabled = false; remoteLockedRoot.transform.localScale = Vector3.one; foreach (Transform child in remoteLockedRoot.transform) remoteLockedCells.Add(child); }
         if (remoteLockedRoot == null || cell >= remoteLockedCells.Count) return;
         Transform lockedCell = remoteLockedCells[cell]; lockedCell.SetParent(null, true); lockedCell.position = new Vector3(x, y, 0f); Player1_TetrisBlock.grid_1[x, y] = lockedCell;
+        Puppeteer_RegisterLockedCell(cell, lockedCell);
         if (cell == 3) { TetrisBlock.PlayLandingEffect(remoteLockedCells); Destroy(remoteLockedRoot); remoteLockedRoot = null; remoteLockedCells.Clear(); remoteActiveIndex = -1; remoteAwaitingNextSpawn = true; }
     }
     private void HandleRemoteLineDeleted(int player, int row)
