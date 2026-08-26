@@ -384,8 +384,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
     private void Update()
     {
         UpdateCombatVisuals();
-        if (Input.GetKeyDown(KeyCode.F8))
-            TryAdvanceDemoStage();
         if (!IsBattleActive || startGameMatch == null || !startGameMatch.gameStarted) return;
         if (sealPlacementsRemaining > 0) return;
 
@@ -412,16 +410,6 @@ public sealed class PvEPrototypeController : MonoBehaviour
         }
 
         RefreshUi();
-    }
-
-    private void TryAdvanceDemoStage()
-    {
-        if (!IsBattleActive || battleEnded || stageTransitioning) return;
-        if (startGameMatch == null || !startGameMatch.gameStarted) return;
-
-        // 시연용 키도 실제 처치 흐름을 사용해 VS 연출, 보드 초기화,
-        // 상태이상 정리와 다음 라운드 시작을 함께 검증한다.
-        ApplyDamage(Mathf.Max(1, currentHp), 0, "시연용 다음 라운드");
     }
 
     private void ConfigurePvEBattleLayout()
