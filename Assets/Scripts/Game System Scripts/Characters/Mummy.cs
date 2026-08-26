@@ -464,10 +464,12 @@ public class Mummy : MonoBehaviour
         Presentation?.PlayMummyLockImpact(1, lockCenter);
 
         yield return WaitForTurns(1, ExpireTurnCount - 1);
+        RefreshTrackedCoordinates(Player1_TetrisBlock.grid_1, cells, x, y);
         if (Session != null) Session.RPC_Mummy_ActiveWarning(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
         else HandleMummyActiveWarning(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
 
         yield return WaitForTurns(1, 1);
+        RefreshTrackedCoordinates(Player1_TetrisBlock.grid_1, cells, x, y);
         if (Session != null) Session.RPC_Mummy_ActiveExpired(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
         else HandleMummyActiveExpired(1, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
     }
@@ -507,10 +509,12 @@ public class Mummy : MonoBehaviour
         Presentation?.PlayMummyLockImpact(2, lockCenter);
 
         yield return WaitForTurns(2, ExpireTurnCount - 1);
+        RefreshTrackedCoordinates(Player2_TetrisBlock.grid_2, cells, x, y);
         if (Session != null) Session.RPC_Mummy_ActiveWarning(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
         else HandleMummyActiveWarning(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
 
         yield return WaitForTurns(2, 1);
+        RefreshTrackedCoordinates(Player2_TetrisBlock.grid_2, cells, x, y);
         if (Session != null) Session.RPC_Mummy_ActiveExpired(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
         else HandleMummyActiveExpired(2, x[0], y[0], x[1], y[1], x[2], y[2], x[3], y[3]);
     }
@@ -524,10 +528,10 @@ public class Mummy : MonoBehaviour
 
         skillVfx?.PlayExpiryWarning(new[]
         {
-            grid[x0, y0],
-            grid[x1, y1],
-            grid[x2, y2],
-            grid[x3, y3]
+            GetGridCell(grid, x0, y0),
+            GetGridCell(grid, x1, y1),
+            GetGridCell(grid, x2, y2),
+            GetGridCell(grid, x3, y3)
         });
     }
 
@@ -542,9 +546,53 @@ public class Mummy : MonoBehaviour
 
     private static void RemoveExpiredCell(Transform[,] grid, int x, int y)
     {
-        if (grid == null || grid[x, y] == null) return;
+        if (!IsInsideGrid(grid, x, y) || grid[x, y] == null) return;
         Destroy(grid[x, y].gameObject);
         grid[x, y] = null;
+    }
+
+    private static void RefreshTrackedCoordinates(Transform[,] grid, Transform[] cells, int[] x, int[] y)
+    {
+        for (int i = 0; i < cells.Length; i++)
+        {
+            x[i] = -1;
+            y[i] = -1;
+
+            Transform cell = cells[i];
+            if (cell == null || grid == null) continue;
+
+            int currentX = Mathf.RoundToInt(cell.position.x);
+            int currentY = Mathf.RoundToInt(cell.position.y);
+            if (IsInsideGrid(grid, currentX, currentY) && grid[currentX, currentY] == cell)
+            {
+                x[i] = currentX;
+                y[i] = currentY;
+                continue;
+            }
+
+            for (int gridX = 0; gridX < grid.GetLength(0); gridX++)
+            {
+                for (int gridY = 0; gridY < grid.GetLength(1); gridY++)
+                {
+                    if (grid[gridX, gridY] != cell) continue;
+                    x[i] = gridX;
+                    y[i] = gridY;
+                    break;
+                }
+
+                if (x[i] >= 0) break;
+            }
+        }
+    }
+
+    private static bool IsInsideGrid(Transform[,] grid, int x, int y)
+    {
+        return grid != null && x >= 0 && x < grid.GetLength(0) && y >= 0 && y < grid.GetLength(1);
+    }
+
+    private static Transform GetGridCell(Transform[,] grid, int x, int y)
+    {
+        return IsInsideGrid(grid, x, y) ? grid[x, y] : null;
     }
 
     void HandleMummyDecorateInstalled(int target, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3)
@@ -558,7 +606,7 @@ public class Mummy : MonoBehaviour
 
     private void DecorateInstalledCell(Transform[,] grid, int x, int y)
     {
-        if (grid == null || grid[x, y] == null) return;
+        if (!IsInsideGrid(grid, x, y) || grid[x, y] == null) return;
         Presentation?.DecorateMummyBlock(grid[x, y].gameObject, false);
     }
 

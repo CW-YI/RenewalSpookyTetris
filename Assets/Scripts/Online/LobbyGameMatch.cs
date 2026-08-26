@@ -226,8 +226,10 @@ public class LobbyGameMatch : MonoBehaviour
 
     public void QuitButton()
     {
-        OnlineManager.Instance.Disconnect();
-        Application.Quit();
+        LocalTwoPlayerMode.End();
+        PvEMode.End();
+        if (OnlineManager.Instance != null) OnlineManager.Instance.Disconnect();
+        SceneManager.LoadScene("TItleScreen");
     }
 
     public void CancelButton()

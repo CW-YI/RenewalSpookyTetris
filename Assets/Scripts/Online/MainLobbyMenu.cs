@@ -433,12 +433,10 @@ public sealed class MainLobbyMenu : MonoBehaviour
 
     public void QuitGame()
     {
-        if (OnlineManager.Instance != null)
-        {
-            if (!EnsureLobby()) return;
-            lobby.QuitButton();
-        }
-        else Application.Quit();
+        LocalTwoPlayerMode.End();
+        PvEMode.End();
+        if (OnlineManager.Instance != null) OnlineManager.Instance.Disconnect();
+        SceneManager.LoadScene("TItleScreen");
     }
 
     public void ReturnToMainMenu()
