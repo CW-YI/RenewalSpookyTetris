@@ -40,6 +40,9 @@
 # Visual Studio Code workspace settings
 .vscode/
 
+# Claude Code local settings and runtime state
+/.claude/
+
 # Gradle cache directory
 .gradle/
 
